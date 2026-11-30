@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { Flag, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,7 @@ import { todayInArgentina } from '@/lib/aurelia/time-shared'
 import { ClientPicker, type PickedClient } from './client-picker'
 import { DevTaskComments } from './dev-task-comments'
 import { DevTaskTimerButton } from './dev-task-timer-button'
-import { AttachImageButton, DraftImages, useTextImages } from './text-images'
+import { AttachImageButton, AttachedImages, joinDraft, splitDraft, useImageAttachments } from './text-images'
 
 const UNASSIGNED = '__none__'
 
@@ -46,7 +46,8 @@ function DevTaskForm({ draft, team, viewerId, onClose, onSaved }: Props & { draf
   const existing = 'task' in draft ? draft.task : null
   const prefill = 'task' in draft ? null : draft
   const [titulo, setTitulo] = useState(existing?.titulo ?? prefill?.titulo ?? '')
-  const [descripcion, setDescripcion] = useState(existing?.descripcion ?? prefill?.descripcion ?? '')
+  const [initialDescription] = useState(() => splitDraft(existing?.descripcion ?? prefill?.descripcion ?? ''))
+  const [descripcion, setDescripcion] = useState(initialDescription.text)
   const [etapa, setEtapa] = useState<DevStage>(existing?.etapa ?? ('etapa' in draft ? draft.etapa : 'backlog'))
   const [categoria, setCategoria] = useState<DevCategory>(existing?.categoria ?? ('categoria' in draft ? draft.categoria : 'sugerencia'))
   const [fechaPedido, setFechaPedido] = useState(existing?.fechaPedido ?? todayInArgentina())
@@ -55,9 +56,7 @@ function DevTaskForm({ draft, team, viewerId, onClose, onSaved }: Props & { draf
   const [client, setClient] = useState<PickedClient>(existing?.clientId ? { id: existing.clientId, name: existing.clientName ?? 'Cliente' } : prefill?.client ?? null)
   const [prioridad, setPrioridad] = useState(existing?.prioridad ?? false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const descripcionRef = useRef(descripcion)
-  descripcionRef.current = descripcion
-  const images = useTextImages({ folder: existing?.id ?? 'nuevas', getValue: () => descripcionRef.current, onChange: setDescripcion })
+  const images = useImageAttachments({ folder: existing?.id ?? 'nuevas', initial: initialDescription.images })
   const [pending, startTransition] = useTransition()
 
   const creator = existing ? existing.creadoPorName ?? 'Desconocido' : team.find((member) => member.id === viewerId)?.name ?? 'Vos'
@@ -67,7 +66,7 @@ function DevTaskForm({ draft, team, viewerId, onClose, onSaved }: Props & { draf
     startTransition(async () => {
       const input = {
         titulo,
-        descripcion: descripcion || null,
+        descripcion: joinDraft(descripcion, images.images) || null,
         etapa,
         categoria,
         fechaPedido: fechaPedido || null,
@@ -141,7 +140,7 @@ function DevTaskForm({ draft, team, viewerId, onClose, onSaved }: Props & { draf
         </div>
         <Textarea id="dev-descripcion" value={descripcion} onChange={(event) => setDescripcion(event.target.value)} rows={4} maxLength={10000} aria-describedby="dev-descripcion-ayuda" {...images.textareaProps} />
         <p id="dev-descripcion-ayuda" className="text-xs text-muted-foreground">Pegá capturas con Ctrl + V o arrastralas al texto.</p>
-        <DraftImages text={descripcion} onChange={setDescripcion} />
+        <AttachedImages images={images.images} onRemove={images.remove} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
