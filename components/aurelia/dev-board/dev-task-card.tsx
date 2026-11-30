@@ -2,7 +2,7 @@
 
 import { Bug, CalendarDays, Flag, Lightbulb } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatDay, type DevTask } from '@/lib/aurelia/followup-shared'
+import { IMPORTED_CREATOR_LABEL, formatDay, type DevTask } from '@/lib/aurelia/followup-shared'
 import { DevTaskTimerButton } from './dev-task-timer-button'
 
 const SHORT_DATE: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short' }
@@ -39,7 +39,7 @@ export function DevTaskCard({ task, today, showCategory, onOpen }: { task: DevTa
       <button type="button" onClick={onOpen} className="line-clamp-3 text-left text-[13px] font-semibold leading-snug text-[var(--tasks-text)] after:absolute after:inset-0 after:rounded-[10px] focus-visible:outline-none">
         {task.titulo}
       </button>
-      <p className="truncate text-[11.5px] text-[var(--tasks-text-3)]">Creada por <span className="font-medium text-[var(--tasks-text-2)]">{task.creadoPorName ?? 'Desconocido'}</span></p>
+      <p className="truncate text-[11.5px] text-[var(--tasks-text-3)]">Creada por <span className="font-medium text-[var(--tasks-text-2)]">{task.creadoPorName ?? IMPORTED_CREATOR_LABEL}</span></p>
       <div className="flex items-center justify-between gap-2">
         <span className={cn('inline-flex items-center gap-1 text-[11.5px] tabular-nums', overdue ? 'font-semibold text-[var(--tasks-overdue)]' : 'text-[var(--tasks-text-3)]')}>
           <CalendarDays className="size-3" aria-hidden="true" />

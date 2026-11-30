@@ -161,3 +161,6 @@ export function parseScore(value: unknown): number | null {
   if (!Number.isInteger(score) || score < NPS_MIN || score > NPS_MAX) throw new Error(`La nota tiene que ser un número entero de ${NPS_MIN} a ${NPS_MAX}.`)
   return score
 }
+
+/** Tasks without a creator came from the initial import, which Ayelén Suárez loaded. */
+export const IMPORTED_CREATOR_LABEL = 'Ayelén Suárez (importado)'

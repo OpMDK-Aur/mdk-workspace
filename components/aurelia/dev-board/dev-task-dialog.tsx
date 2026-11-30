@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { Textarea } from '@/components/ui/textarea'
 import { createDevTask, deleteDevTask, updateDevTask } from '@/app/actions/aurelia-followup'
-import { DEV_CATEGORIES, DEV_STAGES, formatDay, type DevCategory, type DevStage, type DevTask, type TeamMember } from '@/lib/aurelia/followup-shared'
+import { DEV_CATEGORIES, DEV_STAGES, IMPORTED_CREATOR_LABEL, formatDay, type DevCategory, type DevStage, type DevTask, type TeamMember } from '@/lib/aurelia/followup-shared'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
 import { ClientPicker, type PickedClient } from './client-picker'
 import { DevTaskComments } from './dev-task-comments'
@@ -59,7 +59,7 @@ function DevTaskForm({ draft, team, viewerId, onClose, onSaved }: Props & { draf
   const images = useImageAttachments({ folder: existing?.id ?? 'nuevas', initial: initialDescription.images })
   const [pending, startTransition] = useTransition()
 
-  const creator = existing ? existing.creadoPorName ?? 'Desconocido' : team.find((member) => member.id === viewerId)?.name ?? 'Vos'
+  const creator = existing ? existing.creadoPorName ?? IMPORTED_CREATOR_LABEL : team.find((member) => member.id === viewerId)?.name ?? 'Vos'
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
