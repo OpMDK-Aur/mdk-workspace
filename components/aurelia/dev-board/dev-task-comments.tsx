@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { ArrowUpDown, Pencil, Send, Trash2 } from 'lucide-react'
@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { addDevComment, deleteDevComment, updateDevComment } from '@/app/actions/aurelia-followup'
 import type { DevComment } from '@/lib/aurelia/followup-shared'
 import { useDevTaskComments } from '../use-aurelia-followup'
-import { AttachImageButton, DraftImages, TextWithImages, useTextImages } from './text-images'
+import { AttachImageButton, AttachedImages, TextWithImages, joinDraft, splitDraft, useImageAttachments } from './text-images'
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'U'
 const isComposing = (event: React.KeyboardEvent) => event.nativeEvent.isComposing || event.keyCode === 229
@@ -22,9 +22,8 @@ export function DevTaskComments({ taskId }: { taskId: string }) {
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest')
   const [draft, setDraft] = useState('')
   const [sending, startSending] = useTransition()
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-  const images = useTextImages({ folder: taskId, getValue: () => draftRef.current, onChange: setDraft })
+  const images = useImageAttachments({ folder: taskId })
+  const hasContent = Boolean(draft.trim() || images.images.length)
   const ready = data?.available ? data : null
 
   const comments = useMemo(() => {
@@ -33,14 +32,15 @@ export function DevTaskComments({ taskId }: { taskId: string }) {
   }, [ready, sortOrder])
 
   const send = () => {
-    if (!draft.trim() || sending || images.uploading) return
+    if (!hasContent || sending || images.uploading) return
     startSending(async () => {
-      const result = await addDevComment(taskId, draft)
+      const result = await addDevComment(taskId, joinDraft(draft, images.images))
       if (result.error) {
         toast.error(result.error)
         return
       }
       setDraft('')
+      images.setImages([])
       await mutate()
     })
   }
@@ -90,11 +90,11 @@ export function DevTaskComments({ taskId }: { taskId: string }) {
           className="resize-none bg-background"
           {...images.textareaProps}
         />
-        <DraftImages text={draft} onChange={setDraft} />
+        <AttachedImages images={images.images} onRemove={images.remove} />
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground">Enter para enviar · Shift + Enter para salto de línea · Ctrl + V para pegar imágenes</span>
           <AttachImageButton onFiles={images.upload} uploading={images.uploading} disabled={!ready} className="ml-auto" />
-          <Button type="submit" size="sm" className="gap-1.5" disabled={!ready || sending || images.uploading || !draft.trim()}>
+          <Button type="submit" size="sm" className="gap-1.5" disabled={!ready || sending || images.uploading || !hasContent}>
             {sending ? <Spinner /> : <Send className="size-3.5" aria-hidden="true" />}
             Comentar
           </Button>
@@ -106,17 +106,16 @@ export function DevTaskComments({ taskId }: { taskId: string }) {
 
 function CommentItem({ comment, mine, onChanged }: { comment: DevComment; mine: boolean; onChanged: () => Promise<unknown> }) {
   const [editing, setEditing] = useState(false)
-  const [text, setText] = useState(comment.contenido)
+  const [text, setText] = useState('')
   const [pending, startTransition] = useTransition()
-  const textRef = useRef(text)
-  textRef.current = text
-  const images = useTextImages({ folder: comment.id, getValue: () => textRef.current, onChange: setText })
+  const images = useImageAttachments({ folder: comment.id })
+  const hasContent = Boolean(text.trim() || images.images.length)
   const created = new Date(comment.createdAt)
 
   const save = () => {
-    if (!text.trim()) return
+    if (!hasContent) return
     startTransition(async () => {
-      const result = await updateDevComment(comment.id, text)
+      const result = await updateDevComment(comment.id, joinDraft(text, images.images))
       if (result.error) {
         toast.error(result.error)
         return
@@ -153,7 +152,7 @@ function CommentItem({ comment, mine, onChanged }: { comment: DevComment; mine: 
           {comment.editado && <span className="text-xs text-muted-foreground">(editado)</span>}
           {mine && !editing && (
             <span className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-              <Button type="button" variant="ghost" size="icon" className="size-7" onClick={() => { setText(comment.contenido); setEditing(true) }} aria-label="Editar comentario">
+              <Button type="button" variant="ghost" size="icon" className="size-7" onClick={() => { const parts = splitDraft(comment.contenido); setText(parts.text); images.setImages(parts.images); setEditing(true) }} aria-label="Editar comentario">
                 <Pencil className="size-3.5" aria-hidden="true" />
               </Button>
               <Button type="button" variant="ghost" size="icon" className="size-7" onClick={remove} disabled={pending} aria-label="Borrar comentario">
@@ -165,11 +164,11 @@ function CommentItem({ comment, mine, onChanged }: { comment: DevComment; mine: 
         {editing ? (
           <div className="flex flex-col gap-2">
             <Textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={4000} aria-label="Editar comentario" autoFocus className="bg-background" {...images.textareaProps} />
-            <DraftImages text={text} onChange={setText} />
+            <AttachedImages images={images.images} onRemove={images.remove} />
             <div className="flex justify-end gap-2">
               <AttachImageButton onFiles={images.upload} uploading={images.uploading} className="mr-auto" />
               <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={pending}>Cancelar</Button>
-              <Button type="button" size="sm" onClick={save} disabled={pending || images.uploading || !text.trim()}>{pending && <Spinner />}Guardar</Button>
+              <Button type="button" size="sm" onClick={save} disabled={pending || images.uploading || !hasContent}>{pending && <Spinner />}Guardar</Button>
             </div>
           </div>
         ) : (
