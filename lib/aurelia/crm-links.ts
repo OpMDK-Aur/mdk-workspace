@@ -50,6 +50,17 @@ export function buildCrmLink(template: string | null, target: CrmLinkTarget, now
   return missing || !/^https:\/\//.test(url) ? null : url
 }
 
+/**
+ * Patrón ILIKE "contiene" para buscar al cliente entre los contactos de la cuenta
+ * AURELIA: "Che Roga Turismo" → "%Che%Roga%Turismo%" (encuentra "Adrian CHE ROGA TURISMO").
+ * Solo letras y números, así no quedan comodines ni caracteres especiales de PostgREST.
+ */
+export function nameContainsPattern(name: string | null | undefined): string | null {
+  const words = (name ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  if (words.join('').length < 3) return null
+  return `%${words.join('%')}%`
+}
+
 export function supportConversationUrl(accountId: string, conversationId: string): string | null {
   const account = packUuid(accountId)
   const conversation = packUuid(conversationId)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ACCOUNT_TEMPLATE, buildCrmLink, packUuid, supportConversationUrl } from './crm-links'
+import { DEFAULT_ACCOUNT_TEMPLATE, buildCrmLink, nameContainsPattern, packUuid, supportConversationUrl } from './crm-links'
 
 const UID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_'
 
@@ -24,6 +24,16 @@ describe('packUuid', () => {
   it('rechaza valores que no son UUID', () => {
     expect(packUuid('BBu_QkN_qYoccs5YknZ9aC')).toBeNull()
     expect(packUuid('')).toBeNull()
+  })
+})
+
+describe('nameContainsPattern', () => {
+  it('busca por "contiene" palabra por palabra y sin comodines del usuario', () => {
+    expect(nameContainsPattern('Che Roga Turismo')).toBe('%Che%Roga%Turismo%')
+    expect(nameContainsPattern('Peña & Asociados (BA)')).toBe('%Peña%Asociados%BA%')
+    expect(nameContainsPattern('100%_off*')).toBe('%100%off%')
+    expect(nameContainsPattern('ab')).toBeNull()
+    expect(nameContainsPattern(null)).toBeNull()
   })
 })
 

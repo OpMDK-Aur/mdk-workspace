@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { buildCrmLink, type CrmLinkTarget, type CrmLinkTemplates } from '@/lib/aurelia/crm-links'
+import { buildCrmLink, nameContainsPattern, type CrmLinkTarget, type CrmLinkTemplates } from '@/lib/aurelia/crm-links'
 
 function WithTooltip({ label, disabled, children }: { label: string; disabled: boolean; children: ReactNode }) {
   return (
@@ -17,11 +17,12 @@ function WithTooltip({ label, disabled, children }: { label: string; disabled: b
   )
 }
 
-async function openSupportConversation(contactId: string) {
+async function openSupportConversation(contactId: string | null, name: string) {
   // La pestaña se abre en el clic para que el navegador no la bloquee; la URL llega después.
   const tab = window.open('', '_blank')
   try {
-    const response = await fetch(`/api/aurelia/controller/support-link?contactId=${encodeURIComponent(contactId)}`, { cache: 'no-store' })
+    const params = new URLSearchParams(contactId ? { contactId } : { name })
+    const response = await fetch(`/api/aurelia/controller/support-link?${params}`, { cache: 'no-store' })
     const body = (await response.json().catch(() => null)) as { url?: string; error?: string } | null
     if (!response.ok || !body?.url) throw new Error(body?.error ?? 'No se pudo abrir la conversación.')
     if (tab) {
@@ -49,6 +50,7 @@ export function ControllerCrmLinks({
 }) {
   const [opening, setOpening] = useState(false)
   const accountHref = buildCrmLink(templates.account, target)
+  const supportAvailable = Boolean(supportContactId || nameContainsPattern(target.name))
   const size = compact ? 'icon' : 'sm'
   const sizeClass = compact ? 'size-8' : undefined
   const text = (label: string) => (compact ? <span className="sr-only">{`${label} de ${target.name}`}</span> : label)
@@ -72,19 +74,19 @@ export function ControllerCrmLinks({
       </WithTooltip>
 
       <WithTooltip
-        label={supportContactId ? 'Abrir el chat de soporte en la cuenta de Aurelia' : 'No encontré al cliente entre los contactos de la cuenta de Aurelia'}
-        disabled={!supportContactId}
+        label={supportAvailable ? 'Abrir el chat de soporte en la cuenta de Aurelia' : 'El nombre del cliente es demasiado corto para buscarlo'}
+        disabled={!supportAvailable}
       >
         <Button
           variant="outline"
           size={size}
           className={sizeClass}
-          disabled={!supportContactId || opening}
+          disabled={!supportAvailable || opening}
           aria-busy={opening}
           onClick={async () => {
-            if (!supportContactId) return
+            if (!supportAvailable) return
             setOpening(true)
-            await openSupportConversation(supportContactId)
+            await openSupportConversation(supportContactId, target.name)
             setOpening(false)
           }}
         >
