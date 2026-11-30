@@ -5,6 +5,7 @@ import { getAureliaViewer } from '@/lib/aurelia/access'
 import { getAureliaDataset } from '@/lib/aurelia/crm-subscriptions'
 import { getControllerConfig } from '@/lib/aurelia/controller'
 import { getCrmLinkTemplates } from '@/lib/aurelia/crm-links'
+import { getAureliaOnboarding } from '@/lib/aurelia/onboarding'
 import { ControllerView } from '@/components/aurelia/controller/controller-view'
 
 export const metadata = {
@@ -15,8 +16,8 @@ export const metadata = {
 export const dynamic = 'force-dynamic'
 
 async function ControllerData() {
-  const [dataset, config] = await Promise.all([getAureliaDataset(), getControllerConfig()])
-  return <ControllerView dataset={dataset} config={config} crmLinks={getCrmLinkTemplates()} />
+  const [dataset, config, onboarding] = await Promise.all([getAureliaDataset(), getControllerConfig(), getAureliaOnboarding()])
+  return <ControllerView dataset={dataset} config={config} crmLinks={getCrmLinkTemplates()} onboarding={onboarding} />
 }
 
 export default async function AureliaControllerPage() {

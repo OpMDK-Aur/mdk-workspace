@@ -7,7 +7,7 @@ import type { CrmLinkTemplates } from '@/lib/aurelia/crm-links'
 import { AlertPill, HealthBadge, formatRelative } from './controller-ui'
 import { ControllerCrmLinks } from './controller-crm-links'
 
-export type ControllerRow = { client: AureliaClient; config: ClientConfig; activity: ClientActivity | null; alerts: ControllerAlert[]; health: ClientHealth }
+export type ControllerRow = { client: AureliaClient; config: ClientConfig; activity: ClientActivity | null; alerts: ControllerAlert[]; health: ClientHealth; supportContactId: string | null }
 
 const MAX_PILLS = 3
 
@@ -137,7 +137,7 @@ export function ControllerTable({
                 </div>
               </TableCell>
               <TableCell>
-                <ControllerCrmLinks templates={crmLinks} target={row.client} compact />
+                <ControllerCrmLinks templates={crmLinks} target={row.client} supportContactId={row.supportContactId} compact />
               </TableCell>
             </TableRow>
           ))}

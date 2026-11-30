@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { isInternalAccount, type AureliaDataset } from '@/lib/aurelia/metrics'
 import type { CrmLinkTemplates } from '@/lib/aurelia/crm-links'
+import { matchOnboarding, type AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
 import {
   ACTIVITY_WINDOWS,
   emptyClientActivity,
@@ -37,10 +38,12 @@ export function ControllerView({
   dataset,
   config,
   crmLinks,
+  onboarding,
 }: {
   dataset: AureliaDataset
   config: ControllerConfigData | { available: false; message: string }
   crmLinks: CrmLinkTemplates
+  onboarding: AureliaOnboardingData
 }) {
   const [hours, setHours] = useState<ActivityWindowHours>(24)
   const [analysisHours, setAnalysisHours] = useState<ActivityWindowHours | null>(null)
@@ -56,6 +59,12 @@ export function ControllerView({
   const activityReady = activity?.available ? activity : null
   const configReady = 'byClient' in config ? config : null
 
+  const supportContacts = useMemo(() => {
+    if (!dataset.available || !onboarding.available) return new Map<string, string>()
+    const { matches } = matchOnboarding(dataset.clients, onboarding)
+    return new Map([...matches].flatMap(([clientId, match]) => (match.contact.id ? [[clientId, match.contact.id] as const] : [])))
+  }, [dataset, onboarding])
+
   const rows = useMemo<ControllerRow[]>(() => {
     if (!dataset.available) return []
     return dataset.clients
@@ -64,10 +73,10 @@ export function ControllerView({
         const clientConfig = configReady?.byClient[client.id] ?? emptyClientConfig()
         const clientActivity = activityReady ? (activityReady.byClient[client.id] ?? emptyClientActivity()) : null
         const alerts = configReady ? evaluateClient(clientConfig, clientActivity, activityReady?.hours ?? null) : []
-        return { client, config: clientConfig, activity: clientActivity, alerts, health: healthOf(alerts) }
+        return { client, config: clientConfig, activity: clientActivity, alerts, health: healthOf(alerts), supportContactId: supportContacts.get(client.id) ?? null }
       })
       .sort((a, b) => HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || b.alerts.length - a.alerts.length || a.client.name.localeCompare(b.client.name, 'es'))
-  }, [dataset, configReady, activityReady, includeChurned])
+  }, [dataset, configReady, activityReady, includeChurned, supportContacts])
 
   const filteredRows = useMemo(() => {
     const term = deferredSearch.trim().toLowerCase()

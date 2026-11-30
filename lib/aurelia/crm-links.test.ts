@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ACCOUNT_TEMPLATE, buildCrmLink, packUuid } from './crm-links'
+import { DEFAULT_ACCOUNT_TEMPLATE, buildCrmLink, packUuid, supportConversationUrl } from './crm-links'
 
 const UID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_'
 
@@ -24,6 +24,13 @@ describe('packUuid', () => {
   it('rechaza valores que no son UUID', () => {
     expect(packUuid('BBu_QkN_qYoccs5YknZ9aC')).toBeNull()
     expect(packUuid('')).toBeNull()
+  })
+})
+
+describe('supportConversationUrl', () => {
+  it('arma /c/<cuenta>/conversations/<conversación> con ids cortos', () => {
+    expect(supportConversationUrl(EXAMPLE_UUID, '00000000-0000-0000-0000-000000000000')).toBe(`https://crm.soyaurelia.com/c/${EXAMPLE_UID}/conversations/${'0'.repeat(22)}`)
+    expect(supportConversationUrl(EXAMPLE_UUID, '123')).toBeNull()
   })
 })
 

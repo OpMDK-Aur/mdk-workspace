@@ -51,7 +51,7 @@ export function ControllerClientSheet({
                 {row.client.email ? ` · ${row.client.email}` : ''}
               </SheetDescription>
               <HealthBadge health={row.health} />
-              <ControllerCrmLinks templates={crmLinks} target={row.client} />
+              <ControllerCrmLinks templates={crmLinks} target={row.client} supportContactId={row.supportContactId} />
             </SheetHeader>
 
             <div className="flex flex-col gap-6 px-4 pb-6">

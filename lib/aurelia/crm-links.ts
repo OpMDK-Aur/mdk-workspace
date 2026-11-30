@@ -4,7 +4,7 @@
  * y {from}/{to} (últimos 30 días, AAAA-MM-DD).
  * Cada valor se codifica para URL.
  */
-export type CrmLinkTemplates = { account: string | null; support: string | null }
+export type CrmLinkTemplates = { account: string | null }
 export type CrmLinkTarget = { id: string; name: string; email: string | null; phone: string | null }
 
 export const DEFAULT_ACCOUNT_TEMPLATE = 'https://crm.soyaurelia.com/c/{client_uid}/dashboard?from={from}&to={to}'
@@ -50,9 +50,12 @@ export function buildCrmLink(template: string | null, target: CrmLinkTarget, now
   return missing || !/^https:\/\//.test(url) ? null : url
 }
 
+export function supportConversationUrl(accountId: string, conversationId: string): string | null {
+  const account = packUuid(accountId)
+  const conversation = packUuid(conversationId)
+  return account && conversation ? `https://crm.soyaurelia.com/c/${account}/conversations/${conversation}` : null
+}
+
 export function getCrmLinkTemplates(): CrmLinkTemplates {
-  return {
-    account: process.env.AURELIA_CRM_CLIENT_URL?.trim() || DEFAULT_ACCOUNT_TEMPLATE,
-    support: process.env.AURELIA_CRM_SUPPORT_URL?.trim() || null,
-  }
+  return { account: process.env.AURELIA_CRM_CLIENT_URL?.trim() || DEFAULT_ACCOUNT_TEMPLATE }
 }

@@ -1,45 +1,97 @@
 'use client'
 
+import { useState, type ReactNode } from 'react'
 import { ExternalLink, MessagesSquare } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { buildCrmLink, type CrmLinkTarget, type CrmLinkTemplates } from '@/lib/aurelia/crm-links'
 
-const LINKS = [
-  { key: 'account', label: 'Abrir cuenta', icon: ExternalLink, missing: 'Falta configurar AURELIA_CRM_CLIENT_URL' },
-  { key: 'support', label: 'Chat de soporte', icon: MessagesSquare, missing: 'Falta configurar AURELIA_CRM_SUPPORT_URL' },
-] as const
+function WithTooltip({ label, disabled, children }: { label: string; disabled: boolean; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{disabled ? <span tabIndex={0}>{children}</span> : children}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
 
-export function ControllerCrmLinks({ templates, target, compact = false }: { templates: CrmLinkTemplates; target: CrmLinkTarget; compact?: boolean }) {
+async function openSupportConversation(contactId: string) {
+  // La pestaña se abre en el clic para que el navegador no la bloquee; la URL llega después.
+  const tab = window.open('', '_blank')
+  try {
+    const response = await fetch(`/api/aurelia/controller/support-link?contactId=${encodeURIComponent(contactId)}`, { cache: 'no-store' })
+    const body = (await response.json().catch(() => null)) as { url?: string; error?: string } | null
+    if (!response.ok || !body?.url) throw new Error(body?.error ?? 'No se pudo abrir la conversación.')
+    if (tab) {
+      tab.opener = null
+      tab.location.href = body.url
+    } else {
+      window.open(body.url, '_blank', 'noopener,noreferrer')
+    }
+  } catch (error) {
+    tab?.close()
+    toast.error(error instanceof Error ? error.message : 'No se pudo abrir la conversación.')
+  }
+}
+
+export function ControllerCrmLinks({
+  templates,
+  target,
+  supportContactId,
+  compact = false,
+}: {
+  templates: CrmLinkTemplates
+  target: CrmLinkTarget
+  supportContactId: string | null
+  compact?: boolean
+}) {
+  const [opening, setOpening] = useState(false)
+  const accountHref = buildCrmLink(templates.account, target)
+  const size = compact ? 'icon' : 'sm'
+  const sizeClass = compact ? 'size-8' : undefined
+  const text = (label: string) => (compact ? <span className="sr-only">{`${label} de ${target.name}`}</span> : label)
+
   return (
     <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-      {LINKS.map(({ key, label, icon: Icon, missing }) => {
-        const href = buildCrmLink(templates[key], target)
-        const reason = href ? null : templates[key] ? 'El cliente no tiene los datos que usa este link' : missing
-        const content = (
-          <>
-            <Icon className="size-4" aria-hidden="true" />
-            {compact ? <span className="sr-only">{`${label} de ${target.name}`}</span> : label}
-          </>
-        )
-        const button = href ? (
-          <Button asChild variant="outline" size={compact ? 'icon' : 'sm'} className={compact ? 'size-8' : undefined}>
-            <a href={href} target="_blank" rel="noopener noreferrer">
-              {content}
+      <WithTooltip label={accountHref ? 'Abrir la cuenta en el CRM de Aurelia' : 'El id del cliente no tiene el formato esperado'} disabled={!accountHref}>
+        {accountHref ? (
+          <Button asChild variant="outline" size={size} className={sizeClass}>
+            <a href={accountHref} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="size-4" aria-hidden="true" />
+              {text('Abrir cuenta')}
             </a>
           </Button>
         ) : (
-          <Button variant="outline" size={compact ? 'icon' : 'sm'} className={compact ? 'size-8' : undefined} disabled aria-disabled="true">
-            {content}
+          <Button variant="outline" size={size} className={sizeClass} disabled>
+            <ExternalLink className="size-4" aria-hidden="true" />
+            {text('Abrir cuenta')}
           </Button>
-        )
-        return (
-          <Tooltip key={key}>
-            <TooltipTrigger asChild>{href ? button : <span tabIndex={0}>{button}</span>}</TooltipTrigger>
-            <TooltipContent>{reason ?? `${label} en el CRM de Aurelia`}</TooltipContent>
-          </Tooltip>
-        )
-      })}
+        )}
+      </WithTooltip>
+
+      <WithTooltip
+        label={supportContactId ? 'Abrir el chat de soporte en la cuenta de Aurelia' : 'No encontré al cliente entre los contactos de la cuenta de Aurelia'}
+        disabled={!supportContactId}
+      >
+        <Button
+          variant="outline"
+          size={size}
+          className={sizeClass}
+          disabled={!supportContactId || opening}
+          aria-busy={opening}
+          onClick={async () => {
+            if (!supportContactId) return
+            setOpening(true)
+            await openSupportConversation(supportContactId)
+            setOpening(false)
+          }}
+        >
+          {opening ? <Spinner className="size-4" /> : <MessagesSquare className="size-4" aria-hidden="true" />}
+          {text('Chat de soporte')}
+        </Button>
+      </WithTooltip>
     </div>
   )
 }
