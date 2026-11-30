@@ -38,7 +38,7 @@ describe('nameContainsPattern', () => {
 })
 
 describe('supportConversationUrl', () => {
-  it('arma /c/<cuenta>/conversations/<conversación> con ids cortos', () => {
+  it('arma /c/<cuenta>/conversations/<contacto> con ids cortos', () => {
     expect(supportConversationUrl(EXAMPLE_UUID, '00000000-0000-0000-0000-000000000000')).toBe(`https://crm.soyaurelia.com/c/${EXAMPLE_UID}/conversations/${'0'.repeat(22)}`)
     expect(supportConversationUrl(EXAMPLE_UUID, '123')).toBeNull()
   })

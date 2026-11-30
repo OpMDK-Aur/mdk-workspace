@@ -61,10 +61,10 @@ export function nameContainsPattern(name: string | null | undefined): string | n
   return `%${words.join('%')}%`
 }
 
-export function supportConversationUrl(accountId: string, conversationId: string): string | null {
+export function supportConversationUrl(accountId: string, contactId: string): string | null {
   const account = packUuid(accountId)
-  const conversation = packUuid(conversationId)
-  return account && conversation ? `https://crm.soyaurelia.com/c/${account}/conversations/${conversation}` : null
+  const contact = packUuid(contactId)
+  return account && contact ? `https://crm.soyaurelia.com/c/${account}/conversations/${contact}` : null
 }
 
 export function getCrmLinkTemplates(): CrmLinkTemplates {

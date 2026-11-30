@@ -64,7 +64,10 @@ export async function GET(request: NextRequest) {
       .limit(1)
       .maybeSingle()
     if (error) throw new Error(`conversations: ${error.message}`)
-    const url = data ? supportConversationUrl(String(data.client_id), String(data.id)) : null
+    // El CRM abre el chat por contacto: /c/<cuenta>/conversations/<id corto del contacto>.
+    const url = data
+      ? supportConversationUrl(String(data.client_id), String(data.contact_id))
+      : supportConversationUrl(await getAureliaAccountId(crm), contactIds[0])
     if (!url) return NextResponse.json({ error: 'El contacto no tiene conversaciones en la cuenta de Aurelia.' }, { status: 404 })
 
     return NextResponse.json({ url, matchedName, candidates: contactIds.length }, { headers: { 'Cache-Control': 'no-store' } })
