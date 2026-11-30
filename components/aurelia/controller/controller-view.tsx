@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { isInternalAccount, type AureliaDataset } from '@/lib/aurelia/metrics'
+import type { CrmLinkTemplates } from '@/lib/aurelia/crm-links'
 import {
   ACTIVITY_WINDOWS,
   emptyClientActivity,
@@ -32,7 +33,15 @@ type HealthFilter = 'all' | ClientHealth
 
 const HEALTH_RANK: Record<ClientHealth, number> = { critical: 0, warning: 1, ok: 2 }
 
-export function ControllerView({ dataset, config }: { dataset: AureliaDataset; config: ControllerConfigData | { available: false; message: string } }) {
+export function ControllerView({
+  dataset,
+  config,
+  crmLinks,
+}: {
+  dataset: AureliaDataset
+  config: ControllerConfigData | { available: false; message: string }
+  crmLinks: CrmLinkTemplates
+}) {
   const [hours, setHours] = useState<ActivityWindowHours>(24)
   const [analysisHours, setAnalysisHours] = useState<ActivityWindowHours | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -173,10 +182,10 @@ export function ControllerView({ dataset, config }: { dataset: AureliaDataset; c
           </div>
         </div>
 
-        <ControllerTable rows={filteredRows} activityLoaded={Boolean(activityReady)} onOpen={(row) => setSelectedId(row.client.id)} />
+        <ControllerTable rows={filteredRows} activityLoaded={Boolean(activityReady)} crmLinks={crmLinks} onOpen={(row) => setSelectedId(row.client.id)} />
       </section>
 
-      <ControllerClientSheet row={selectedRow} activityHours={activityReady?.hours ?? null} onClose={() => setSelectedId(null)} />
+      <ControllerClientSheet row={selectedRow} crmLinks={crmLinks} activityHours={activityReady?.hours ?? null} onClose={() => setSelectedId(null)} />
     </div>
   )
 }

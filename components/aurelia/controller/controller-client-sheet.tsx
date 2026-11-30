@@ -4,7 +4,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { STATUS_LABELS } from '@/lib/aurelia/metrics'
 import { cn } from '@/lib/utils'
 import type { ControllerRow } from './controller-table'
+import type { CrmLinkTemplates } from '@/lib/aurelia/crm-links'
 import { HealthBadge, SEVERITY_CLASS, formatDateTime, windowLabel } from './controller-ui'
+import { ControllerCrmLinks } from './controller-crm-links'
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -26,7 +28,17 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 const yesNo = (value: boolean) => (value ? 'Sí' : 'No')
 
-export function ControllerClientSheet({ row, activityHours, onClose }: { row: ControllerRow | null; activityHours: number | null; onClose: () => void }) {
+export function ControllerClientSheet({
+  row,
+  crmLinks,
+  activityHours,
+  onClose,
+}: {
+  row: ControllerRow | null
+  crmLinks: CrmLinkTemplates
+  activityHours: number | null
+  onClose: () => void
+}) {
   return (
     <Sheet open={Boolean(row)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="flex w-full flex-col gap-6 overflow-y-auto sm:max-w-md">
@@ -39,6 +51,7 @@ export function ControllerClientSheet({ row, activityHours, onClose }: { row: Co
                 {row.client.email ? ` · ${row.client.email}` : ''}
               </SheetDescription>
               <HealthBadge health={row.health} />
+              <ControllerCrmLinks templates={crmLinks} target={row.client} />
             </SheetHeader>
 
             <div className="flex flex-col gap-6 px-4 pb-6">

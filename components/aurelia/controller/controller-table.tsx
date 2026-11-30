@@ -3,7 +3,9 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { STATUS_LABELS, type AureliaClient } from '@/lib/aurelia/metrics'
 import type { ClientActivity, ClientConfig, ClientHealth, ControllerAlert } from '@/lib/aurelia/controller-shared'
+import type { CrmLinkTemplates } from '@/lib/aurelia/crm-links'
 import { AlertPill, HealthBadge, formatRelative } from './controller-ui'
+import { ControllerCrmLinks } from './controller-crm-links'
 
 export type ControllerRow = { client: AureliaClient; config: ClientConfig; activity: ClientActivity | null; alerts: ControllerAlert[]; health: ClientHealth }
 
@@ -58,7 +60,17 @@ function ActivityCell({ activity, loaded }: { activity: ClientActivity | null; l
   )
 }
 
-export function ControllerTable({ rows, activityLoaded, onOpen }: { rows: ControllerRow[]; activityLoaded: boolean; onOpen: (row: ControllerRow) => void }) {
+export function ControllerTable({
+  rows,
+  activityLoaded,
+  crmLinks,
+  onOpen,
+}: {
+  rows: ControllerRow[]
+  activityLoaded: boolean
+  crmLinks: CrmLinkTemplates
+  onOpen: (row: ControllerRow) => void
+}) {
   if (rows.length === 0) {
     return <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No hay clientes que coincidan con los filtros.</p>
   }
@@ -75,6 +87,9 @@ export function ControllerTable({ rows, activityLoaded, onOpen }: { rows: Contro
             <TableHead>WhatsApp Web</TableHead>
             <TableHead>Mensajes</TableHead>
             <TableHead>Alertas</TableHead>
+            <TableHead>
+              <span className="sr-only">Acciones en el CRM</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -120,6 +135,9 @@ export function ControllerTable({ rows, activityLoaded, onOpen }: { rows: Contro
                   {row.alerts.length > MAX_PILLS ? <span className="text-xs text-muted-foreground">+{row.alerts.length - MAX_PILLS}</span> : null}
                   {row.alerts.length === 0 ? <span className="text-xs text-muted-foreground">Sin alertas</span> : null}
                 </div>
+              </TableCell>
+              <TableCell>
+                <ControllerCrmLinks templates={crmLinks} target={row.client} compact />
               </TableCell>
             </TableRow>
           ))}
