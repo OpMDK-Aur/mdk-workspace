@@ -1,9 +1,10 @@
 'use client'
 
 import { Fragment, useRef, useState } from 'react'
-import { ImagePlus, X } from 'lucide-react'
+import { ImagePlus, X, ZoomIn } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { sanitizeFileName, uploadTaskFile } from '@/lib/tasks/upload-with-progress'
 import { cn } from '@/lib/utils'
@@ -12,8 +13,8 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const IMAGE_MARKER = /!\[([^\]\n]*)\]\((https:\/\/[^\s)]+)\)/g
 const ALLOWED_PREFIX = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-files/`
 
-// Images live inside the text as `![nombre](url)`; only our own storage URLs render, so a pasted
-// marker can't load arbitrary third-party images.
+// Images are stored inside the text as `![nombre](url)`; only our own storage URLs render, so a
+// pasted marker can't load arbitrary third-party images.
 const isAllowedImageUrl = (url: string) => url.startsWith(ALLOWED_PREFIX)
 
 type Segment = { type: 'text'; value: string } | { type: 'image'; alt: string; url: string; raw: string }
@@ -32,15 +33,39 @@ function splitText(text: string): Segment[] {
   return segments
 }
 
-export function textImages(text: string) {
-  return splitText(text).filter((segment): segment is Extract<Segment, { type: 'image' }> => segment.type === 'image')
-}
-
 function InlineImage({ url, alt, className }: { url: string; alt: string; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const [zoomed, setZoomed] = useState(false)
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className={cn('block w-fit overflow-hidden rounded-md border bg-background', className)}>
-      <img src={url} alt={alt} loading="lazy" className="max-h-72 max-w-full object-contain" />
-    </a>
+    <>
+      <button
+        type="button"
+        onClick={() => { setZoomed(false); setOpen(true) }}
+        className={cn('group/img relative block w-fit cursor-zoom-in overflow-hidden rounded-md border bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
+        aria-label={`Ampliar ${alt}`}
+      >
+        <img src={url} alt={alt} loading="lazy" className="max-h-72 max-w-full object-contain" />
+        <span className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-md bg-background/80 opacity-0 transition-opacity group-hover/img:opacity-100 group-focus-visible/img:opacity-100" aria-hidden="true">
+          <ZoomIn className="size-3.5" />
+        </span>
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex max-h-[92vh] w-[95vw] max-w-[95vw] flex-col gap-3 p-3 sm:max-w-[95vw]">
+          <DialogTitle className="truncate pr-8 text-sm font-medium">{alt}</DialogTitle>
+          <div className={cn('min-h-0 flex-1 overflow-auto rounded-md bg-muted/40', !zoomed && 'flex items-center justify-center')}>
+            <button
+              type="button"
+              onClick={() => setZoomed((value) => !value)}
+              className={cn('block', zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in')}
+              aria-label={zoomed ? 'Ajustar a la pantalla' : 'Ver en tamaño real'}
+            >
+              <img src={url} alt={alt} className={zoomed ? 'max-w-none' : 'max-h-[80vh] max-w-full object-contain'} />
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">Hacé clic en la imagen para {zoomed ? 'ajustarla a la pantalla' : 'verla en tamaño real'}.</p>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -61,9 +86,24 @@ export function TextWithImages({ text, className }: { text: string; className?: 
   )
 }
 
-/** Thumbnails of the images in a draft, each removable from the text. */
-export function DraftImages({ text, onChange }: { text: string; onChange: (next: string) => void }) {
-  const images = textImages(text)
+export type AttachedImage = { alt: string; url: string }
+
+/** Separates a stored text into the editable text and its images, so drafts never show raw URLs. */
+export function splitDraft(text: string): { text: string; images: AttachedImage[] } {
+  const segments = splitText(text)
+  return {
+    text: segments.filter((segment) => segment.type === 'text').map((segment) => segment.value).join('').replace(/\n{3,}/g, '\n\n').trim(),
+    images: segments.flatMap((segment) => (segment.type === 'image' ? [{ alt: segment.alt, url: segment.url }] : [])),
+  }
+}
+
+export function joinDraft(text: string, images: AttachedImage[]) {
+  const markers = images.map((image) => `![${image.alt.replace(/[[\]]/g, '')}](${image.url})`).join('\n')
+  return [text.trim(), markers].filter(Boolean).join('\n\n')
+}
+
+/** Thumbnails of the images attached to a draft, each removable and zoomable. */
+export function AttachedImages({ images, onRemove }: { images: AttachedImage[]; onRemove: (index: number) => void }) {
   if (images.length === 0) return null
   return (
     <ul className="flex flex-wrap gap-2" aria-label="Imágenes adjuntas">
@@ -75,7 +115,7 @@ export function DraftImages({ text, onChange }: { text: string; onChange: (next:
             variant="secondary"
             size="icon"
             className="absolute -right-2 -top-2 size-6 rounded-full border shadow-sm"
-            onClick={() => onChange(text.replace(image.raw, '').replace(/\n{3,}/g, '\n\n').trim())}
+            onClick={() => onRemove(index)}
             aria-label={`Quitar ${image.alt}`}
           >
             <X className="size-3" aria-hidden="true" />
@@ -86,35 +126,13 @@ export function DraftImages({ text, onChange }: { text: string; onChange: (next:
   )
 }
 
-/**
- * Uploads pasted, dropped or picked images and inserts them as markers at the cursor of the textarea.
- * `getValue` reads the latest text so several uploads finishing out of order don't overwrite each other.
- */
-export function useTextImages({ folder, getValue, onChange }: { folder: string; getValue: () => string; onChange: (next: string) => void }) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+/** Uploads pasted, dropped or picked images and keeps them next to the draft instead of inside its text. */
+export function useImageAttachments({ folder, initial = [] }: { folder: string; initial?: AttachedImage[] }) {
+  const [images, setImages] = useState<AttachedImage[]>(initial)
   const [uploading, setUploading] = useState(0)
 
-  const insertAtCursor = (snippet: string) => {
-    const value = getValue()
-    const element = textareaRef.current
-    const start = element && document.activeElement === element ? element.selectionStart : value.length
-    const end = element && document.activeElement === element ? element.selectionEnd : value.length
-    const before = value.slice(0, start)
-    const after = value.slice(end)
-    const prefix = before && !before.endsWith('\n') ? '\n' : ''
-    const suffix = after.startsWith('\n') ? '' : '\n'
-    onChange(`${before}${prefix}${snippet}${suffix}${after}`)
-    requestAnimationFrame(() => {
-      if (!element) return
-      const caret = before.length + prefix.length + snippet.length + suffix.length
-      element.setSelectionRange(caret, caret)
-    })
-  }
-
   const upload = async (files: File[]) => {
-    const images = files.filter((file) => file.type.startsWith('image/'))
-    if (images.length === 0) return
-    for (const file of images) {
+    for (const file of files.filter((candidate) => candidate.type.startsWith('image/'))) {
       if (file.size > MAX_IMAGE_BYTES) {
         toast.error(`${file.name || 'La imagen'} pesa más de 10 MB.`)
         continue
@@ -124,7 +142,7 @@ export function useTextImages({ folder, getValue, onChange }: { folder: string; 
         const extension = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'
         const name = sanitizeFileName(file.name || `captura.${extension}`) || `captura.${extension}`
         const url = await uploadTaskFile(file, `aurelia-dev/${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${name}`, () => {})
-        insertAtCursor(`![${name.replace(/[[\]]/g, '')}](${url})`)
+        setImages((current) => [...current, { alt: name, url }])
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'No se pudo subir la imagen.')
       } finally {
@@ -137,11 +155,12 @@ export function useTextImages({ folder, getValue, onChange }: { folder: string; 
     [...(items ?? [])].filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter((file): file is File => file !== null)
 
   return {
-    textareaRef,
+    images,
+    setImages,
+    remove: (index: number) => setImages((current) => current.filter((_, position) => position !== index)),
     uploading: uploading > 0,
     upload,
     textareaProps: {
-      ref: textareaRef,
       onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
         const files = imageFiles(event.clipboardData?.items)
         if (files.length === 0) return
