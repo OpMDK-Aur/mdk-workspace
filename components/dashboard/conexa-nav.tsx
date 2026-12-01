@@ -76,7 +76,7 @@ function ConexaLinksWithActive({ inConexa }: { inConexa: boolean }) {
 function ConexaLinks({ activeSlug }: { activeSlug: ConexaViewSlug | null }) {
   return GROUPS.map((group) => (
     <div key={group.label} className="flex flex-col gap-0.5">
-      <p className="pl-7 pr-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</p>
+      <p className="mb-1 mt-1 border-b border-border pb-1 pl-7 pr-3 text-xs font-bold uppercase tracking-[.12em] text-primary">{group.label}</p>
       {group.links.map((slug) => (
         <Link
           key={slug}
