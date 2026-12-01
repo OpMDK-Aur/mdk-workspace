@@ -28,14 +28,12 @@ import { AureliaKpiSheet } from './aurelia-kpi-sheet'
 import { AureliaClientSheet } from './aurelia-client-sheet'
 import { AureliaTimeSummary } from './aurelia-time-summary'
 import { useAureliaTime } from './use-aurelia-time'
-import type { ClientsTableTime } from './aurelia-clients-table'
 import { AureliaHeading } from './aurelia-heading'
 import { AureliaKpiGrid } from './aurelia-kpi-grid'
 import { AureliaOnboardingKpis } from './aurelia-onboarding-kpis'
 import { AureliaOriginBreakdown } from './aurelia-origin-breakdown'
 import { AureliaGrowthChart } from './aurelia-growth-chart'
 import { AureliaPlanBreakdown } from './aurelia-plan-breakdown'
-import { AureliaClientsTable } from './aurelia-clients-table'
 
 export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
   const [period, setPeriod] = useState<PeriodKey>('this_month')
@@ -89,16 +87,7 @@ export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
     ? `${shortDate(computed.range.start)} – ${shortDate(new Date(computed.range.end.getTime() - 1))}`
     : PERIOD_OPTIONS.find((option) => option.value === period)?.label ?? ''
   const updatedAt = new Date(dataset.generatedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
-  const running = timeData?.available ? timeData.running : null
   const openClient = (client: AureliaClient) => { setSelectedKpi(null); setSelectedClient(client) }
-  const tableTime: ClientsTableTime | undefined = timeData?.available
-    ? {
-        secondsByClient: periodSeconds,
-        runningClientId: running?.clientId ?? null,
-        pending: time.pending,
-        onToggleTimer: (client) => (running?.clientId === client.id ? time.stop() : time.start(client.id, client.name)),
-      }
-    : undefined
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -173,8 +162,6 @@ export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
           <AureliaTimeSummary data={timeData} secondsByClient={periodSeconds} clients={clients} periodLabel={periodLabel} onOpenClient={openClient} />
         </div>
       </div>
-
-      <AureliaClientsTable clients={clients} currency={dataset.currency} time={tableTime} onOpenClient={openClient} range={computed.range} rangeLabel={periodLabel} />
     </div>
   )
 }

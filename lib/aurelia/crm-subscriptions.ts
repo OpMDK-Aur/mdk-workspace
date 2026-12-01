@@ -1,8 +1,10 @@
 import { createCrmClient } from '@/lib/supabase/crm'
 import type { AureliaClient, AureliaDataset, SubscriptionStatus } from './metrics'
 import { estimateActivation, isIncompleteStatus, type SubscriptionHistoryRow } from './activation'
+import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
+import { cachedLoad, timed } from './server-cache'
 
-const PAGE_SIZE = 1000
+const PAGE_SIZE = CRM_PAGE_SIZE
 const MAX_ROWS = 20000
 
 type ClientRow = { id: string; name: string | null; email: string | null; phone: string | null }
@@ -61,7 +63,12 @@ async function fetchPaged<T>(fetchPage: (from: number, to: number) => PromiseLik
   return { rows, truncated: true }
 }
 
-export async function getAureliaDataset(): Promise<AureliaDataset> {
+/** Clientes y suscripciones del CRM, compartidos unos minutos entre visitas (ver server-cache). */
+export function getAureliaDataset(): Promise<AureliaDataset> {
+  return cachedLoad('clientes y suscripciones', loadAureliaDataset, { shouldCache: (dataset) => dataset.available })
+}
+
+async function loadAureliaDataset(): Promise<AureliaDataset> {
   let crm: ReturnType<typeof createCrmClient>
   try {
     crm = createCrmClient()
@@ -71,9 +78,14 @@ export async function getAureliaDataset(): Promise<AureliaDataset> {
 
   try {
     const [clientsResult, subscriptionsResult, plansResult] = await Promise.all([
-      fetchPaged<ClientRow>((from, to) => crm.from('clients').select('id,name,email,phone').order('id').range(from, to)),
-      fetchPaged<SubscriptionRow>((from, to) => crm.from('client_subscriptions').select('client_id,plan_id,status,current_period_start,ended_at,trial_end_at,created_at').order('created_at').order('client_id').range(from, to)),
-      crm.from('plans').select('*').limit(500),
+      timed('clients', () => fetchById<ClientRow>((afterId) => {
+        const query = crm.from('clients').select('id,name,email,phone').order('id').limit(CRM_PAGE_SIZE)
+        return afterId ? query.gt('id', afterId) : query
+      }, MAX_ROWS), (result) => result.rows.length),
+      // Sin `id` en las columnas conocidas: sigue con OFFSET, ordenada por una clave estable.
+      timed('client_subscriptions', () => fetchPaged<SubscriptionRow>((from, to) => crm.from('client_subscriptions').select('client_id,plan_id,status,current_period_start,ended_at,trial_end_at,created_at').order('created_at').order('client_id').range(from, to)), (result) => result.rows.length),
+      // Las columnas de precio de `plans` no están documentadas (ver planPricing); es una tabla chica.
+      timed('plans', async () => await crm.from('plans').select('*').limit(500), (result) => result.data?.length ?? 0),
     ])
     if (plansResult.error) throw new Error(`plans: ${plansResult.error.message}`)
 

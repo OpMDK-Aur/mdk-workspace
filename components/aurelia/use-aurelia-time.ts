@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { addAureliaTimeEntry, deleteAureliaTimeEntry, startAureliaTimer, stopAureliaTimer, updateAureliaRunning } from '@/app/actions/aurelia-time'
 import type { AureliaClientOption } from '@/lib/aurelia/crm-clients'
 import { useTimerStore } from '@/lib/time-tracking/timer-store'
+import { AURELIA_SUPABASE_PAUSED, withPause } from './use-supabase-pause'
 
 const fetchClientOptions = async (url: string): Promise<AureliaClientOption[]> => {
   const response = await fetch(url)
@@ -15,7 +16,8 @@ const fetchClientOptions = async (url: string): Promise<AureliaClientOption[]> =
 
 /** Clientes del CRM de Aurelia para el selector del timer. */
 export function useAureliaClientOptions() {
-  return useSWR('/api/aurelia/clients', fetchClientOptions, { revalidateOnFocus: false, dedupingInterval: 5 * 60 * 1000 })
+  const swr = useSWR(AURELIA_SUPABASE_PAUSED ? null : '/api/aurelia/clients', fetchClientOptions, { revalidateOnFocus: false, dedupingInterval: 5 * 60 * 1000 })
+  return AURELIA_SUPABASE_PAUSED ? { ...swr, data: [] as AureliaClientOption[], isLoading: false } : swr
 }
 import type { AureliaTimeData } from '@/lib/aurelia/time-shared'
 
@@ -27,7 +29,7 @@ const fetchTime = async (url: string): Promise<AureliaTimeData> => {
 }
 
 export function useAureliaTime() {
-  const { data, isLoading, mutate } = useSWR('/api/aurelia/time', fetchTime, { revalidateOnFocus: true })
+  const { data, isLoading, mutate } = withPause(useSWR(AURELIA_SUPABASE_PAUSED ? null : '/api/aurelia/time', fetchTime, { revalidateOnFocus: true }))
   const [pending, setPending] = useState(false)
 
   const perform = useCallback(async (action: () => Promise<{ error: string | null }>, success: string) => {

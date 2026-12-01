@@ -1,5 +1,6 @@
 import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import { todayInArgentina, type AureliaTimeData, type AureliaTimeEntry } from './time-shared'
+import { AURELIA_SUPABASE_PAUSED, pausedData } from './supabase-pause'
 
 export { todayInArgentina }
 
@@ -35,6 +36,7 @@ const toEntry = (row: Row): AureliaTimeEntry => ({
 })
 
 export async function getAureliaTimeData(userId: string): Promise<AureliaTimeData> {
+  if (AURELIA_SUPABASE_PAUSED) return pausedData
   const admin = createAdminClient()
   const since = new Date()
   since.setDate(since.getDate() - LOOKBACK_DAYS)

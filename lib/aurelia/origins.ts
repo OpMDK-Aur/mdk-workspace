@@ -4,6 +4,7 @@ import { extractCampaignFromMessage } from '@/lib/crm/service'
 import { fetchAllGhlContacts, type GhlContact } from '@/lib/revops/ghl-client'
 import { ONBOARDING_PIPELINE_ID } from './onboarding-shared'
 import { describeGhlAttribution, mergeOrigins, normalizeEmail, originFromGhlTouches, originFromLabel, phoneKey, type AureliaOriginsData, type ClientOrigin } from './origins-shared'
+import { AURELIA_SUPABASE_PAUSED, pausedData } from './supabase-pause'
 
 const PAGE_SIZE = 1000
 const MAX_CONTACTS = 30000
@@ -21,6 +22,7 @@ let cache: { at: number; data: Promise<AureliaOriginsData> } | null = null
  * Se cachea 10 minutos por instancia porque recorre varias tablas del CRM.
  */
 export function getAureliaOrigins(): Promise<AureliaOriginsData> {
+  if (AURELIA_SUPABASE_PAUSED) return Promise.resolve(pausedData)
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.data
   const data = loadOrigins().catch((error): AureliaOriginsData => {
     console.error('[Aurelia] Error calculando el origen de las ventas:', error)
