@@ -2,6 +2,7 @@
 
 import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import { getAureliaViewer } from '@/lib/aurelia/access'
+import { AURELIA_SUPABASE_PAUSED, PAUSED_MESSAGE } from '@/lib/aurelia/supabase-pause'
 import { AURELIA_TIME_TABLE, todayInArgentina } from '@/lib/aurelia/time'
 
 type Result = { error: string | null }
@@ -10,6 +11,7 @@ const MAX_DESCRIPTION = 500
 const MAX_MANUAL_MINUTES = 24 * 60
 
 async function requireViewer() {
+  if (AURELIA_SUPABASE_PAUSED) throw new Error(PAUSED_MESSAGE)
   const viewer = await getAureliaViewer()
   if (!viewer) throw new Error('Tu sesión expiró. Volvé a iniciar sesión.')
   if (!viewer.canAccess) throw new Error('No tenés acceso a Aurelia.')

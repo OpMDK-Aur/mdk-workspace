@@ -2,6 +2,7 @@
 
 import useSWR from 'swr'
 import type { AureliaOriginsData } from '@/lib/aurelia/origins-shared'
+import { AURELIA_SUPABASE_PAUSED, withPause } from './use-supabase-pause'
 
 const fetchOrigins = async (url: string): Promise<AureliaOriginsData> => {
   const response = await fetch(url)
@@ -11,5 +12,5 @@ const fetchOrigins = async (url: string): Promise<AureliaOriginsData> => {
 }
 
 export function useAureliaOrigins() {
-  return useSWR<AureliaOriginsData>('/api/aurelia/origins', fetchOrigins, { revalidateOnFocus: false, dedupingInterval: 5 * 60 * 1000 })
+  return withPause(useSWR<AureliaOriginsData>(AURELIA_SUPABASE_PAUSED ? null : '/api/aurelia/origins', fetchOrigins, { revalidateOnFocus: false, dedupingInterval: 5 * 60 * 1000 }))
 }
