@@ -52,7 +52,6 @@ import {
   FileText,
   Gem,
   SquareKanban,
-  Activity,
 } from 'lucide-react'
 import { KeyboardArrowLeftIcon, KeyboardArrowRightIcon, LinkedServicesIcon, ManageAccountsIcon, SdkIcon } from '@/components/icons/material-symbols'
 import { UserSettingsDialog } from './user-settings-dialog'
@@ -90,7 +89,6 @@ const AURELIA_DASHBOARD_HREF = '/dashboard/aurelia'
 const aureliaItems: NavItem[] = [
   { id: 'aurelia', name: 'Dashboard', href: AURELIA_DASHBOARD_HREF, icon: Gem },
   { id: 'aurelia-clientes', name: 'Clientes', href: '/dashboard/aurelia/clientes', icon: Users },
-  { id: 'aurelia-controller', name: 'Controller', href: '/dashboard/aurelia/controller', icon: Activity },
   { id: 'aurelia-desarrollo', name: 'Tareas dev', href: '/dashboard/aurelia/desarrollo', icon: SquareKanban },
 ]
 

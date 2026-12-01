@@ -4,24 +4,27 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getAureliaViewer } from '@/lib/aurelia/access'
 import { getAureliaDataset } from '@/lib/aurelia/crm-subscriptions'
 import { getAureliaOnboarding } from '@/lib/aurelia/onboarding'
+import { getControllerConfig } from '@/lib/aurelia/controller'
+import { isQuickView } from '@/lib/aurelia/client-directory'
 import { AureliaClientsView } from '@/components/aurelia/aurelia-clients-view'
 
 export const metadata = {
   title: 'Clientes | Aurelia | MDK Workspace',
-  description: 'Onboarding, encuestas NPS y seguimiento de los clientes activos de Aurelia.',
+  description: 'Estado de los agentes, onboarding, seguimiento y tiempos de los clientes de Aurelia.',
 }
 
 export const dynamic = 'force-dynamic'
 
-async function ClientsData() {
-  const [dataset, onboarding] = await Promise.all([getAureliaDataset(), getAureliaOnboarding()])
-  return <AureliaClientsView dataset={dataset} onboarding={onboarding} />
+async function ClientsData({ view }: { view: string | undefined }) {
+  const [dataset, onboarding, config] = await Promise.all([getAureliaDataset(), getAureliaOnboarding(), getControllerConfig()])
+  return <AureliaClientsView dataset={dataset} onboarding={onboarding} config={config} initialView={isQuickView(view) ? view : 'all'} />
 }
 
-export default async function AureliaClientesPage() {
+export default async function AureliaClientesPage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
   const viewer = await getAureliaViewer()
   if (!viewer) redirect('/auth/login')
   if (!viewer.canAccess) redirect('/dashboard')
+  const { vista } = await searchParams
 
   return (
     <Suspense
@@ -32,7 +35,7 @@ export default async function AureliaClientesPage() {
         </div>
       }
     >
-      <ClientsData />
+      <ClientsData view={vista} />
     </Suspense>
   )
 }

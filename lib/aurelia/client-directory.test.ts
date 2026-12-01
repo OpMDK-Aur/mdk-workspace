@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest'
+import type { AureliaClient } from './metrics'
+import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
+import { DEFAULT_FILTERS, buildDirectoryRows, matchesFilters, onboardingFor, signalsFor, type DirectoryRow } from './client-directory'
+import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
+
+const NOW = new Date('2026-12-01T12:00:00Z').getTime()
+const STAGES: OnboardingStage[] = [
+  { id: 's1', name: 'Kickoff', position: 1 },
+  { id: 's2', name: 'Configuración', position: 2 },
+  { id: 's3', name: 'Completado', position: 3 },
+]
+
+const client = (overrides: Partial<AureliaClient> = {}): AureliaClient => ({
+  id: 'c1',
+  name: 'Che Roga Turismo',
+  email: 'hola@cheroga.com',
+  phone: null,
+  status: 'active',
+  rawStatus: 'active',
+  planSlug: 'pro',
+  planName: 'Pro',
+  startedAt: '2026-03-10T00:00:00Z',
+  currentPeriodStart: null,
+  endedAt: null,
+  trialEndAt: null,
+  churnedAt: null,
+  activatedAt: '2026-03-15T00:00:00Z',
+  history: [],
+  planMonthlyPrice: 149,
+  mrr: 149,
+  ...overrides,
+})
+
+const match = (stageId: string, stageAt: string): OnboardingMatch => ({
+  id: 'o1',
+  title: 'Che Roga',
+  stageId,
+  stageAt,
+  createdAt: null,
+  updatedAt: null,
+  contact: { id: null, name: null, email: null, phone: null },
+  stage: STAGES.find((stage) => stage.id === stageId) ?? null,
+  matchedBy: 'name',
+})
+
+const alert = (code: ControllerAlert['code']): ControllerAlert => ({ code, severity: 'warning', title: code, detail: '' })
+
+const row = (overrides: Partial<AureliaClient> = {}, onboarding = onboardingFor(null, STAGES, NOW)): DirectoryRow => ({
+  client: client(overrides),
+  config: emptyClientConfig(),
+  activity: null,
+  alerts: [],
+  health: 'ok',
+  signals: [],
+  onboarding,
+})
+
+describe('signalsFor', () => {
+  it('cuenta los agentes caídos: Sofías sin activar más Lucas', () => {
+    const config = emptyClientConfig()
+    config.sofia = { total: 3, active: 0, archived: 1, lastConfigAt: null }
+    const signals = signalsFor(config, [alert('whatsapp_desconectado'), alert('sofia_desactivada'), alert('lucas_sin_ejecucion'), alert('whatsapp_web_externo')])
+    expect(signals).toEqual([
+      { key: 'channel', count: null },
+      { key: 'agents', count: 3 },
+      { key: 'waweb', count: null },
+    ])
+  })
+
+  it('no muestra íconos para alertas informativas como "Sin Sofía"', () => {
+    expect(signalsFor(emptyClientConfig(), [alert('sin_sofia'), alert('sin_mensajes')])).toEqual([])
+  })
+})
+
+describe('onboardingFor', () => {
+  it('distingue en curso, trabado, completado y sin oportunidad', () => {
+    expect(onboardingFor(match('s2', '2026-11-28T12:00:00Z'), STAGES, NOW)).toMatchObject({ state: 'in_progress', stageIndex: 1, daysInStage: 3, stalled: false })
+    expect(onboardingFor(match('s1', '2026-10-01T12:00:00Z'), STAGES, NOW)).toMatchObject({ state: 'in_progress', stalled: true })
+    expect(onboardingFor(match('s3', '2026-01-01T12:00:00Z'), STAGES, NOW)).toMatchObject({ state: 'completed', stalled: false })
+    expect(onboardingFor(null, STAGES, NOW).state).toBe('none')
+  })
+})
+
+describe('matchesFilters', () => {
+  it('por defecto muestra solo activos y excluye trial', () => {
+    expect(matchesFilters(row(), DEFAULT_FILTERS)).toBe(true)
+    expect(matchesFilters(row({ status: 'trial' }), DEFAULT_FILTERS)).toBe(false)
+    expect(matchesFilters(row({ status: 'churned' }), DEFAULT_FILTERS)).toBe(false)
+    expect(matchesFilters(row({ status: 'churned' }), { ...DEFAULT_FILTERS, status: 'churned' })).toBe(true)
+  })
+
+  it('busca por nombre sin importar mayúsculas ni acentos', () => {
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, search: 'roga' })).toBe(true)
+    expect(matchesFilters(row({ name: 'Óptica Visión' }), { ...DEFAULT_FILTERS, search: 'optica' })).toBe(true)
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, search: 'laborde' })).toBe(false)
+  })
+
+  it('filtra por estado de onboarding', () => {
+    const enCurso = row({}, onboardingFor(match('s2', '2026-11-28T12:00:00Z'), STAGES, NOW))
+    const completo = row({}, onboardingFor(match('s3', '2026-11-28T12:00:00Z'), STAGES, NOW))
+    const sin = row()
+    const by = (onboarding: typeof DEFAULT_FILTERS.onboarding) => [enCurso, completo, sin].map((item) => matchesFilters(item, { ...DEFAULT_FILTERS, onboarding }))
+    expect(by('in')).toEqual([true, false, false])
+    expect(by('out')).toEqual([false, true, true])
+    expect(by('completed')).toEqual([false, true, false])
+    expect(by('none')).toEqual([false, false, true])
+  })
+
+  it('filtra por monto y por fechas de alta, activación y baja', () => {
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, minAmount: '100', maxAmount: '200' })).toBe(true)
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, minAmount: '200' })).toBe(false)
+    expect(matchesFilters(row({ planMonthlyPrice: null }), { ...DEFAULT_FILTERS, minAmount: '1' })).toBe(false)
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, createdFrom: '2026-03-01', createdTo: '2026-03-31' })).toBe(true)
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, activatedFrom: '2026-04-01' })).toBe(false)
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, churnedFrom: '2026-01-01' })).toBe(false)
+    expect(matchesFilters(row({ status: 'churned', churnedAt: '2026-10-31T00:00:00Z' }), { ...DEFAULT_FILTERS, status: 'all', churnedFrom: '2026-10-01', churnedTo: '2026-10-31' })).toBe(true)
+  })
+})
+
+describe('buildDirectoryRows', () => {
+  it('sin datos de configuración no inventa alertas', () => {
+    const rows = buildDirectoryRows({
+      clients: [client()],
+      onboarding: { available: false, message: 'x' },
+      configByClient: null,
+      activityByClient: null,
+      activityHours: null,
+      emptyConfig: emptyClientConfig,
+      emptyActivity: emptyClientActivity,
+      now: NOW,
+    })
+    expect(rows[0]).toMatchObject({ health: 'ok', alerts: [], signals: [], onboarding: { state: 'none' } })
+  })
+})
