@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState, useCallback } from 'react'
+import { ALL, EMPTY_ENTRY_FILTERS, NO_VALUE, filterEntries, hasActiveFilters, localDay, type EntryFilters } from '@/lib/time-tracking/entry-filters'
+import { EntriesFilterBar, type DateMode } from './entries-filter-bar'
 import { parseISO } from 'date-fns'
 import { useTimerStore, TIMER_ACTIVE_ERROR, type TimeEntry } from '@/lib/time-tracking/timer-store'
 import { ActiveTimerBlockedDialog } from '@/components/time-tracking/active-timer-blocked-dialog'
@@ -35,7 +37,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { Play, DollarSign, Clock, Loader2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Users, Pencil, Download } from 'lucide-react'
+import { Play, DollarSign, Clock, Loader2, ChevronDown, ChevronUp, Users, Pencil, Download } from 'lucide-react'
 import { toast } from 'sonner'
 
 // Generate a color from client id for visual distinction
@@ -117,10 +119,14 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
     const now = new Date()
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   })
-  const [dateRange, setDateRange] = useState<'month' | 'custom'>('month')
+  // Los administradores consultan por mes o rango; el resto ya tiene todo su historial cargado.
+  const [dateRange, setDateRange] = useState<DateMode>(isMaster ? 'month' : 'all')
   const [customStartDate, setCustomStartDate] = useState('')
   const [customEndDate, setCustomEndDate] = useState('')
-  const [selectedClientFilter, setSelectedClientFilter] = useState<string>('all')
+  const [filters, setFilters] = useState<EntryFilters>(EMPTY_ENTRY_FILTERS)
+  const deferredFilters = useDeferredValue(filters)
+  const selectedClientFilter = filters.clientId
+  const customRangeIncomplete = dateRange === 'custom' && (!customStartDate || !customEndDate)
   
   // Shared state
   const [clientes, setClientes] = useState<Cliente[]>([])
@@ -128,8 +134,26 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
   const [runningElapsed, setRunningElapsed] = useState(0)
 
   // Use store entries for regular users, admin entries for masters
-  const entries = isMaster ? adminEntries : storeEntries
+  const sourceEntries = isMaster ? adminEntries : storeEntries
   const isLoading = isMaster ? adminLoading : storeLoading
+
+  const dateBounds = useMemo(() => {
+    if (dateRange === 'month') {
+      const [year, month] = selectedMonth.split('-').map(Number)
+      return { from: `${selectedMonth}-01`, to: localDay(new Date(year, month, 0, 12).toISOString()) }
+    }
+    if (dateRange === 'custom') return { from: customStartDate, to: customEndDate }
+    return { from: '', to: '' }
+  }, [dateRange, selectedMonth, customStartDate, customEndDate])
+
+  // Descripción, cliente, tipo y fechas se filtran sobre lo ya cargado: no hace falta otra consulta.
+  const entries = useMemo(
+    () => filterEntries(sourceEntries, { ...deferredFilters, ...dateBounds }),
+    [sourceEntries, deferredFilters, dateBounds],
+  )
+  const activeFilterCount =
+    [filters.description.trim(), filters.clientId !== ALL, filters.taskTypeId !== ALL, isMaster && selectedColaboradores.length > 0].filter(Boolean).length
+  const filtering = hasActiveFilters(filters) || (!isMaster && dateRange !== 'all') || (isMaster && selectedColaboradores.length > 0)
 
   // Load entries from Supabase on mount (for regular users)
   useEffect(() => {
@@ -165,6 +189,11 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
   // Load admin entries when filters change
   const loadAdminEntries = useCallback(async () => {
     if (!isMaster) return
+    // Sin rango completo no se consulta: evita traer la tabla entera.
+    if (dateRange === 'custom' && (!customStartDate || !customEndDate)) {
+      setAdminEntries([])
+      return
+    }
     
     setAdminLoading(true)
     try {
@@ -198,7 +227,9 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
       }
       
       // Filter by selected cliente
-      if (selectedClientFilter !== 'all') {
+      if (selectedClientFilter === NO_VALUE) {
+        query = query.is('cliente_id', null)
+      } else if (selectedClientFilter !== ALL) {
         query = query.eq('cliente_id', selectedClientFilter)
       }
       
@@ -290,13 +321,14 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
   const { runningEntry, completedEntries } = useMemo(() => {
     // Admin puede ver todas las entradas históricas, pero la marcación "En progreso"
     // debe pertenecer siempre al usuario actual.
-    const persistedRunning = entries.find(
+    // La marcación en curso se muestra siempre, aunque no coincida con los filtros.
+    const persistedRunning = sourceEntries.find(
       (e) => e.finalizado_en === null && e.colaborador_id === currentUserId
     )
     const running = persistedRunning ?? previewEntry
     const completed = entries.filter((e) => e.finalizado_en !== null)
     return { runningEntry: running, completedEntries: completed }
-  }, [currentUserId, entries, previewEntry])
+  }, [currentUserId, entries, sourceEntries, previewEntry])
 
   // Group completed entries by day
   const groupedEntries = useMemo(() => {
@@ -412,7 +444,7 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `entradas-de-tiempo-${isMaster ? (dateRange === 'month' ? selectedMonth : 'rango-personalizado') : new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `entradas-de-tiempo-${dateRange === 'month' ? selectedMonth : dateRange === 'custom' ? 'rango-personalizado' : new Date().toISOString().slice(0, 10)}.csv`
     link.click()
     URL.revokeObjectURL(url)
     toast.success(`${entries.length} entrada${entries.length === 1 ? '' : 's'} exportada${entries.length === 1 ? '' : 's'}`)
@@ -443,61 +475,32 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
         </Button>
       </div>
 
-      {/* Admin Filters */}
-      {isMaster && (
-        <div className="space-y-3 p-4 bg-card border border-border rounded-lg">
-          {/* Date Range Selector */}
-          <div className="flex flex-wrap items-center gap-3">
-            <Select value={dateRange} onValueChange={(v) => setDateRange(v as 'month' | 'custom')}>
-              <SelectTrigger className="w-[140px] h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="month">Por Mes</SelectItem>
-                <SelectItem value="custom">Fecha Personalizada</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Month Navigation */}
-            {dateRange === 'month' && (
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => navigateMonth('prev')}>
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <span className="text-sm font-medium min-w-[140px] text-center capitalize">
-                  {formatMonthLabel(selectedMonth)}
-                </span>
-                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => navigateMonth('next')}>
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            )}
-
-            {/* Custom Date Range */}
-            {dateRange === 'custom' && (
-              <div className="flex items-center gap-2">
-                <Input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="h-8 text-xs w-32"
-                  placeholder="Fecha inicio"
-                />
-                <span className="text-xs text-muted-foreground">a</span>
-                <Input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="h-8 text-xs w-32"
-                  placeholder="Fecha fin"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Filters Row */}
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Colaborador Filter */}
+      <EntriesFilterBar
+        filters={filters}
+        onFiltersChange={setFilters}
+        dateMode={dateRange}
+        onDateModeChange={setDateRange}
+        allowAllDates={!isMaster}
+        monthLabel={formatMonthLabel(selectedMonth)}
+        onNavigateMonth={navigateMonth}
+        customStart={customStartDate}
+        customEnd={customEndDate}
+        onCustomStartChange={setCustomStartDate}
+        onCustomEndChange={setCustomEndDate}
+        clientes={clientes}
+        tiposTarea={tiposTarea}
+        activeCount={activeFilterCount}
+        onClear={() => {
+          setFilters(EMPTY_ENTRY_FILTERS)
+          setSelectedColaboradores([])
+        }}
+        summary={
+          <>
+            <span>{entries.length} {entries.length === 1 ? 'entrada' : 'entradas'}</span>
+            <span className="font-mono font-medium text-foreground tabular-nums">{formatDurationPrecise(totalMonthSeconds)} total</span>
+          </>
+        }
+        extra={isMaster ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="h-8 gap-2 min-w-[180px] justify-between">
@@ -522,39 +525,11 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+        ) : null}
+      />
 
-            {/* Cliente Filter */}
-            <Select value={selectedClientFilter} onValueChange={setSelectedClientFilter}>
-              <SelectTrigger className="w-[150px] h-8 text-xs">
-                <SelectValue placeholder="Cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los clientes</SelectItem>
-                {clientes.map(cliente => (
-                  <SelectItem key={cliente.id} value={cliente.id}>
-                    {cliente.nombre_del_negocio}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {/* Clear Filters */}
-            {(selectedColaboradores.length > 0 || selectedClientFilter !== 'all') && (
-              <Button variant="ghost" size="sm" className="h-8" onClick={() => {
-                setSelectedColaboradores([])
-                setSelectedClientFilter('all')
-              }}>
-                Limpiar filtros
-              </Button>
-            )}
-
-            {/* Total Stats */}
-            <div className="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
-              <span>{entries.length} entradas</span>
-              <span className="font-mono font-medium text-foreground tabular-nums">{formatDurationPrecise(totalMonthSeconds)} total</span>
-            </div>
-          </div>
-        </div>
+      {isMaster && customRangeIncomplete && (
+        <p className="text-sm text-muted-foreground">Elegí la fecha de inicio y de fin para buscar las entradas.</p>
       )}
 
       {entries.length === 0 && !runningEntry ? (
@@ -566,7 +541,7 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
             No hay entradas de tiempo
           </h3>
           <p className="text-muted-foreground text-center max-w-sm">
-            {isMaster 
+            {isMaster || filtering
               ? 'No se encontraron entradas para los filtros seleccionados.'
               : 'Comienza a registrar tu tiempo usando el botón de play en la barra superior.'}
           </p>
