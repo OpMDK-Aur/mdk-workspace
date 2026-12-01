@@ -25,7 +25,30 @@ describe('Aurelia metrics', () => {
     expect(metrics.netas).toBe(1)
     expect(metrics.activosInicio).toBe(3)
     expect(metrics.churnRate).toBeCloseTo(1 / 3)
+    expect(metrics.mrrPerdido).toBe(0)
+  })
+
+  it('sums MRR of the accounts that paid during the period', () => {
+    const metrics = computePeriodMetrics(clients, november)
+    // a, b y e pagan; c se dio de baja en noviembre pero pagó al inicio; d sigue en prueba.
+    expect(metrics.pagandoPeriodo).toBe(3)
+    const withPaidChurn = clients.map((row) => (row.id === 'c' ? { ...row, activatedAt: '2026-02-01T00:00:00Z' } : row))
+    expect(computePeriodMetrics(withPaidChurn, november)).toMatchObject({ pagandoPeriodo: 4, mrrPeriodo: 350 })
+    expect(computePeriodMetrics(withPaidChurn, { start: new Date('2026-12-01T00:00:00Z'), end: new Date('2027-01-01T00:00:00Z') }).pagandoPeriodo).toBe(3)
+  })
+
+  it('compares MRR gained against MRR lost in the period', () => {
+    const withMovement = [
+      ...clients.map((row) => (row.id === 'c' ? { ...row, activatedAt: '2026-02-01T00:00:00Z' } : row.id === 'b' ? { ...row, activatedAt: '2026-11-05T00:00:00Z' } : row)),
+      client({ id: 'g', status: 'active', startedAt: '2026-08-01T00:00:00Z', activatedAt: '2026-11-12T00:00:00Z', mrr: 100 }),
+    ]
+    const metrics = computePeriodMetrics(withMovement, november)
+    expect(metrics.mrrNuevo).toBe(100)
+    expect(metrics.mrrGanado).toBe(200)
     expect(metrics.mrrPerdido).toBe(100)
+    expect(metrics.mrrNeto).toBe(100)
+    expect(metrics.mrrRatio).toBe(2)
+    expect(selectKpiClients('arpa', withMovement, november).map((row) => row.id)).toEqual(['b', 'g', 'c'])
   })
 
   it('separates bajas of clients that paid at least once and their churn', () => {

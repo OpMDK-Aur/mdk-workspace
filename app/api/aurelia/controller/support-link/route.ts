@@ -3,6 +3,7 @@ import { getAureliaViewer } from '@/lib/aurelia/access'
 import { nameContainsPattern, packUuid, supportConversationUrl } from '@/lib/aurelia/crm-links'
 import { ONBOARDING_PIPELINE_ID } from '@/lib/aurelia/onboarding-shared'
 import { createCrmClient } from '@/lib/supabase/crm'
+import { AURELIA_SUPABASE_PAUSED, PAUSED_MESSAGE } from '@/lib/aurelia/supabase-pause'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +33,7 @@ function getAureliaAccountId(crm: Crm) {
  * cuenta cuyo nombre contenga el del cliente (máx. 5). Solo se ejecuta por clic.
  */
 export async function GET(request: NextRequest) {
+  if (AURELIA_SUPABASE_PAUSED) return NextResponse.json({ error: PAUSED_MESSAGE }, { status: 503 })
   const viewer = await getAureliaViewer()
   if (!viewer) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
   if (!viewer.canAccess) return NextResponse.json({ error: 'Sin acceso a Aurelia' }, { status: 403 })

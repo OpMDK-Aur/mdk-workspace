@@ -15,8 +15,12 @@ export const metadata = {
 
 export const dynamic = 'force-dynamic'
 
+// La tabla se muestra apenas llegan clientes y suscripciones; onboarding y el
+// estado de los agentes se envían cuando terminan, sin bloquearla.
 async function ClientsData({ view }: { view: string | undefined }) {
-  const [dataset, onboarding, config] = await Promise.all([getAureliaDataset(), getAureliaOnboarding(), getControllerConfig()])
+  const onboarding = getAureliaOnboarding()
+  const config = getControllerConfig()
+  const dataset = await getAureliaDataset()
   return <AureliaClientsView dataset={dataset} onboarding={onboarding} config={config} initialView={isQuickView(view) ? view : 'all'} />
 }
 

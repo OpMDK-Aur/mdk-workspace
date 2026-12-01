@@ -1,4 +1,5 @@
 import { createCrmClient } from '@/lib/supabase/crm'
+import { AURELIA_SUPABASE_PAUSED } from './supabase-pause'
 
 const PAGE_SIZE = 1000
 const MAX_ROWS = 20000
@@ -7,6 +8,7 @@ export type AureliaClientOption = { id: string; label: string; email: string | n
 
 /** Lista liviana de clientes del CRM (id y nombre) para el selector del timer. */
 export async function getAureliaClientOptions(): Promise<AureliaClientOption[]> {
+  if (AURELIA_SUPABASE_PAUSED) return []
   const crm = createCrmClient()
   const options: AureliaClientOption[] = []
   for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
