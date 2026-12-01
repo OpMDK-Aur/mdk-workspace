@@ -1,0 +1,190 @@
+import type { AureliaClient } from './metrics'
+import { isInternalAccount } from './metrics'
+import { STALLED_AFTER_DAYS, daysSince, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
+import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
+
+export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
+export type ClientSignal = { key: SignalKey; count: number | null }
+
+export const SIGNALS: Record<SignalKey, { icon: string; tone: 'red' | 'amber' | 'green'; label: string; description: string }> = {
+  channel: { icon: 'chat_bubble_off', tone: 'red', label: 'Canal desconectado', description: 'WhatsApp sin ningún dispositivo activo' },
+  agents: { icon: 'person_off', tone: 'red', label: 'Agentes desconectados', description: 'Sofía desactivada o Lucas inactivo / sin ejecutarse' },
+  errors: { icon: 'sms_failed', tone: 'amber', label: 'Errores de envío', description: 'Mensajes que no se pudieron enviar' },
+  waweb: { icon: 'outbound', tone: 'green', label: 'Usa WhatsApp Web', description: 'Envía mensajes por fuera de Aurelia' },
+}
+export const SIGNAL_ORDER: SignalKey[] = ['channel', 'agents', 'errors', 'waweb']
+
+export function signalsFor(config: ClientConfig, alerts: ControllerAlert[]): ClientSignal[] {
+  const codes = new Set(alerts.map((alert) => alert.code))
+  const sofiaOff = codes.has('sofia_desactivada') ? Math.max(1, config.sofia.total - config.sofia.archived - config.sofia.active) : 0
+  const lucasOff = codes.has('lucas_inactivo') || codes.has('lucas_sin_ejecucion') ? 1 : 0
+  const signals: ClientSignal[] = []
+  if (codes.has('whatsapp_desconectado')) signals.push({ key: 'channel', count: null })
+  if (sofiaOff + lucasOff > 0) signals.push({ key: 'agents', count: sofiaOff + lucasOff })
+  if (codes.has('errores_envio')) signals.push({ key: 'errors', count: null })
+  if (codes.has('whatsapp_web_externo')) signals.push({ key: 'waweb', count: null })
+  return signals
+}
+
+export type OnboardingState = 'in_progress' | 'completed' | 'none'
+export type ClientOnboarding = {
+  state: OnboardingState
+  match: OnboardingMatch | null
+  /** Posición de la etapa actual dentro de las etapas ordenadas (0-based), o null. */
+  stageIndex: number | null
+  daysInStage: number | null
+  stalled: boolean
+}
+
+export function onboardingFor(match: OnboardingMatch | null, stages: OnboardingStage[], now = Date.now()): ClientOnboarding {
+  if (!match) return { state: 'none', match: null, stageIndex: null, daysInStage: null, stalled: false }
+  const index = match.stage ? stages.findIndex((stage) => stage.id === match.stage?.id) : -1
+  const stageIndex = index >= 0 ? index : null
+  const completed = stageIndex !== null && stageIndex === stages.length - 1
+  const daysInStage = daysSince(match.stageAt ?? match.updatedAt, now)
+  return { state: completed ? 'completed' : 'in_progress', match, stageIndex, daysInStage, stalled: !completed && (daysInStage ?? 0) >= STALLED_AFTER_DAYS }
+}
+
+export type DirectoryRow = {
+  client: AureliaClient
+  config: ClientConfig
+  activity: ClientActivity | null
+  alerts: ControllerAlert[]
+  health: ClientHealth
+  signals: ClientSignal[]
+  onboarding: ClientOnboarding
+}
+
+export function buildDirectoryRows({
+  clients,
+  onboarding,
+  configByClient,
+  activityByClient,
+  activityHours,
+  emptyConfig,
+  emptyActivity,
+  now = Date.now(),
+}: {
+  clients: AureliaClient[]
+  onboarding: AureliaOnboardingData
+  configByClient: Record<string, ClientConfig> | null
+  activityByClient: Record<string, ClientActivity> | null
+  activityHours: number | null
+  emptyConfig: () => ClientConfig
+  emptyActivity: () => ClientActivity
+  now?: number
+}): DirectoryRow[] {
+  const visible = clients.filter((client) => !isInternalAccount(client))
+  const stages = onboarding.available ? [...onboarding.stages].sort((a, b) => a.position - b.position) : []
+  const matches = onboarding.available ? matchOnboarding(visible, onboarding).matches : new Map<string, OnboardingMatch>()
+  return visible.map((client) => {
+    const config = configByClient?.[client.id] ?? emptyConfig()
+    const activity = activityByClient ? (activityByClient[client.id] ?? emptyActivity()) : null
+    const alerts = configByClient ? evaluateClient(config, activity, activityHours, now) : []
+    return {
+      client,
+      config,
+      activity,
+      alerts,
+      health: healthOf(alerts),
+      signals: signalsFor(config, alerts),
+      onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
+    }
+  })
+}
+
+export type QuickView = 'all' | 'alerts' | 'onboarding' | 'stalled'
+export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryRow) => boolean }[] = [
+  { id: 'all', label: 'Todos', test: () => true },
+  { id: 'alerts', label: 'Con alertas', test: (row) => row.health !== 'ok' },
+  { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' },
+  { id: 'stalled', label: 'Onboarding trabado', test: (row) => row.onboarding.stalled },
+]
+export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)
+
+export type StatusFilter = 'active' | 'churned' | 'all'
+export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none'
+
+export type DirectoryFilters = {
+  search: string
+  status: StatusFilter
+  onboarding: OnboardingFilter
+  excludeTrial: boolean
+  minAmount: string
+  maxAmount: string
+  createdFrom: string
+  createdTo: string
+  activatedFrom: string
+  activatedTo: string
+  churnedFrom: string
+  churnedTo: string
+  stageId: string
+}
+
+export const DEFAULT_FILTERS: DirectoryFilters = {
+  search: '',
+  status: 'active',
+  onboarding: 'all',
+  excludeTrial: true,
+  minAmount: '',
+  maxAmount: '',
+  createdFrom: '',
+  createdTo: '',
+  activatedFrom: '',
+  activatedTo: '',
+  churnedFrom: '',
+  churnedTo: '',
+  stageId: '',
+}
+
+/** Filtros de "Más filtros": los que se muestran como etiquetas removibles. */
+export const ADVANCED_FILTER_KEYS = ['minAmount', 'maxAmount', 'createdFrom', 'createdTo', 'activatedFrom', 'activatedTo', 'churnedFrom', 'churnedTo', 'stageId'] as const
+export type AdvancedFilterKey = (typeof ADVANCED_FILTER_KEYS)[number]
+
+const day = (value: string | null) => (value ? value.slice(0, 10) : null)
+const inRange = (value: string | null, from: string, to: string) => {
+  if (!from && !to) return true
+  const date = day(value)
+  return Boolean(date && (!from || date >= from) && (!to || date <= to))
+}
+const toAmount = (value: string) => (value.trim() === '' ? null : Number(value))
+
+export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): boolean {
+  const { client, onboarding } = row
+  if (filters.search) {
+    const query = normalizeName(filters.search)
+    if (query && !normalizeName(`${client.name} ${client.email ?? ''}`).includes(query)) return false
+  }
+  if (filters.status === 'active' && client.status === 'churned') return false
+  if (filters.status === 'churned' && client.status !== 'churned') return false
+  if (filters.excludeTrial && client.status === 'trial') return false
+
+  if (filters.onboarding === 'in' && onboarding.state !== 'in_progress') return false
+  if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false
+  if (filters.onboarding === 'completed' && onboarding.state !== 'completed') return false
+  if (filters.onboarding === 'none' && onboarding.state !== 'none') return false
+  if (filters.stageId && onboarding.match?.stage?.id !== filters.stageId) return false
+
+  const min = toAmount(filters.minAmount)
+  const max = toAmount(filters.maxAmount)
+  if (min !== null || max !== null) {
+    const amount = client.planMonthlyPrice
+    if (amount === null) return false
+    if (min !== null && Number.isFinite(min) && amount < min) return false
+    if (max !== null && Number.isFinite(max) && amount > max) return false
+  }
+
+  return (
+    inRange(client.startedAt, filters.createdFrom, filters.createdTo) &&
+    inRange(client.activatedAt, filters.activatedFrom, filters.activatedTo) &&
+    inRange(client.churnedAt, filters.churnedFrom, filters.churnedTo)
+  )
+}
+
+const HEALTH_RANK: Record<ClientHealth, number> = { critical: 0, warning: 1, ok: 2 }
+
+export function sortRows(rows: DirectoryRow[]) {
+  return [...rows].sort(
+    (a, b) => HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || b.signals.length - a.signals.length || a.client.name.localeCompare(b.client.name, 'es'),
+  )
+}
