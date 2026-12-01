@@ -7,7 +7,7 @@ export const CONEXA_VIEW_PARAM = 'vista'
 
 export const CONEXA_VIEWS = {
   inicio: 'Inicio',
-  tablero: 'Tablero',
+  tablero: 'Informes',
   recomendaciones: 'Recomendaciones',
   aprobaciones: 'Aprobaciones',
   'meta-ads': 'Meta Ads',
@@ -17,7 +17,7 @@ export const CONEXA_VIEWS = {
   crm: 'CRM',
   contexto: 'Contexto del cliente',
   supervisor: 'Agente supervisor',
-  informes: 'Informes',
+  informes: 'Informes guardados',
   chat: 'Chat / Análisis',
 } as const
 
