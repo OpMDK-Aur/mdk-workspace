@@ -2,6 +2,7 @@
 
 import useSWR from 'swr'
 import type { AureliaDevData, AureliaFollowupData, DevCommentsData } from '@/lib/aurelia/followup-shared'
+import { AURELIA_SUPABASE_PAUSED, withPause } from './use-supabase-pause'
 
 async function fetchJson<T extends { available: boolean }>(url: string): Promise<T> {
   const response = await fetch(url, { cache: 'no-store' })
@@ -16,13 +17,13 @@ async function fetchJson<T extends { available: boolean }>(url: string): Promise
 const SWR_OPTIONS = { revalidateOnFocus: true, focusThrottleInterval: 5 * 60_000, dedupingInterval: 30_000 }
 
 export function useAureliaFollowup() {
-  return useSWR<AureliaFollowupData>('/api/aurelia/followup', fetchJson, SWR_OPTIONS)
+  return withPause(useSWR<AureliaFollowupData>(AURELIA_SUPABASE_PAUSED ? null : '/api/aurelia/followup', fetchJson, SWR_OPTIONS))
 }
 
 export function useAureliaDevTasks() {
-  return useSWR<AureliaDevData>('/api/aurelia/dev-tasks', fetchJson, SWR_OPTIONS)
+  return withPause(useSWR<AureliaDevData>(AURELIA_SUPABASE_PAUSED ? null : '/api/aurelia/dev-tasks', fetchJson, SWR_OPTIONS))
 }
 
 export function useDevTaskComments(taskId: string | null) {
-  return useSWR<DevCommentsData>(taskId ? `/api/aurelia/dev-tasks/${taskId}/comments` : null, fetchJson, SWR_OPTIONS)
+  return withPause(useSWR<DevCommentsData>(taskId && !AURELIA_SUPABASE_PAUSED ? `/api/aurelia/dev-tasks/${taskId}/comments` : null, fetchJson, SWR_OPTIONS))
 }

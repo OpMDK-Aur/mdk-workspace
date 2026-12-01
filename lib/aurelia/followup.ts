@@ -1,4 +1,5 @@
 import { createClient as createAdminClient } from '@/lib/supabase/admin'
+import { AURELIA_SUPABASE_PAUSED, pausedData } from './supabase-pause'
 import {
   MIGRATION_MESSAGE,
   SURVEY_COUNT,
@@ -68,6 +69,7 @@ const toObservation = (row: Row): OnboardingObservation => ({
 })
 
 export async function getAureliaFollowupData(): Promise<AureliaFollowupData> {
+  if (AURELIA_SUPABASE_PAUSED) return pausedData
   const [followups, observations] = await Promise.all([
     fetchAll(FOLLOWUP_TABLE, '*', { column: 'aurelia_client_id', ascending: true }, 'aurelia_client_id'),
     fetchAll(OBSERVATIONS_TABLE, 'id,aurelia_client_id,aurelia_client_name,fecha,comentario,created_at,autor:colaboradores!autor_id(nombre,apellido)', { column: 'fecha', ascending: false }),
@@ -110,6 +112,7 @@ async function getTeam(): Promise<TeamMember[]> {
 }
 
 export async function getAureliaDevData(viewerId: string): Promise<AureliaDevData> {
+  if (AURELIA_SUPABASE_PAUSED) return pausedData
   try {
     const [tasks, team] = await Promise.all([
       fetchAll(DEV_TASKS_TABLE, '*,asignado:colaboradores!asignado_a(nombre,apellido),creador:colaboradores!creado_por(nombre,apellido)', { column: 'posicion', ascending: true }),
@@ -125,6 +128,7 @@ export async function getAureliaDevData(viewerId: string): Promise<AureliaDevDat
 type Author = { nombre: string | null; apellido: string | null; avatar_url?: string | null } | null
 
 export async function getDevTaskComments(taskId: string, viewerId: string): Promise<DevCommentsData> {
+  if (AURELIA_SUPABASE_PAUSED) return pausedData
   const { data, error } = await createAdminClient()
     .from(DEV_COMMENTS_TABLE)
     .select('id,tarea_id,autor_id,contenido,editado,created_at,autor:colaboradores!autor_id(nombre,apellido,avatar_url)')

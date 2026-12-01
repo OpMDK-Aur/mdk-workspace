@@ -2,6 +2,7 @@ import { createCrmClient } from '@/lib/supabase/crm'
 import { ONBOARDING_PIPELINE_ID, type AureliaOnboardingData, type OnboardingOpportunity, type OnboardingStage } from './onboarding-shared'
 import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
 import { cachedLoad, timed } from './server-cache'
+import { AURELIA_SUPABASE_PAUSED, pausedData } from './supabase-pause'
 
 type Row = Record<string, unknown>
 
@@ -38,6 +39,7 @@ const existingColumns = (sample: Row, candidates: string[]) => candidates.filter
 
 /** Onboarding del CRM, compartido unos minutos entre visitas (ver server-cache). */
 export function getAureliaOnboarding(): Promise<AureliaOnboardingData> {
+  if (AURELIA_SUPABASE_PAUSED) return Promise.resolve(pausedData)
   return cachedLoad('onboarding', loadAureliaOnboarding, { shouldCache: (data) => data.available })
 }
 

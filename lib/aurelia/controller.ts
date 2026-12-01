@@ -16,6 +16,7 @@ import {
 } from './controller-shared'
 import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
 import { cachedLoad, timed } from './server-cache'
+import { AURELIA_SUPABASE_PAUSED, pausedData } from './supabase-pause'
 
 // Todas las lecturas van por PostgREST con la clave publicable del CRM: cada
 // request corre con el statement_timeout del rol (3 s por defecto en Supabase),
@@ -77,6 +78,7 @@ type ConfigResult = ControllerConfigData | { available: false; message: string }
 
 /** Estado de los agentes por cliente, compartido unos minutos entre visitas (ver server-cache). */
 export function getControllerConfig(): Promise<ConfigResult> {
+  if (AURELIA_SUPABASE_PAUSED) return Promise.resolve(pausedData)
   return cachedLoad('configuración de agentes', loadControllerConfig, {
     shouldCache: (data) => !('available' in data) && Object.values(data.sources).every((source) => source.ok),
   })
@@ -235,7 +237,8 @@ async function computeActivity(hours: ActivityWindowHours): Promise<ControllerAc
 // Evita que varias pestañas o refrescos repitan el mismo recorrido de `messages`.
 const activityCache = new Map<ActivityWindowHours, { at: number; promise: Promise<ControllerActivityData> }>()
 
-export function getControllerActivity(hours: ActivityWindowHours, { force = false } = {}) {
+export function getControllerActivity(hours: ActivityWindowHours, { force = false } = {}): Promise<ControllerActivityData> {
+  if (AURELIA_SUPABASE_PAUSED) return Promise.resolve(pausedData)
   const cached = activityCache.get(hours)
   const age = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY
   if (cached && age < (force ? MIN_FORCE_INTERVAL_MS : CACHE_TTL_MS)) return cached.promise
