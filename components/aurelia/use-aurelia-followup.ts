@@ -10,14 +10,19 @@ async function fetchJson<T extends { available: boolean }>(url: string): Promise
   return body as T
 }
 
+// Volver a la pestaña refresca como mucho cada 5 minutos, y pedidos repetidos
+// dentro de 30 s se resuelven con el mismo resultado. Las acciones propias
+// (guardar, comentar) siguen actualizando al instante con mutate.
+const SWR_OPTIONS = { revalidateOnFocus: true, focusThrottleInterval: 5 * 60_000, dedupingInterval: 30_000 }
+
 export function useAureliaFollowup() {
-  return useSWR<AureliaFollowupData>('/api/aurelia/followup', fetchJson, { revalidateOnFocus: true })
+  return useSWR<AureliaFollowupData>('/api/aurelia/followup', fetchJson, SWR_OPTIONS)
 }
 
 export function useAureliaDevTasks() {
-  return useSWR<AureliaDevData>('/api/aurelia/dev-tasks', fetchJson, { revalidateOnFocus: true })
+  return useSWR<AureliaDevData>('/api/aurelia/dev-tasks', fetchJson, SWR_OPTIONS)
 }
 
 export function useDevTaskComments(taskId: string | null) {
-  return useSWR<DevCommentsData>(taskId ? `/api/aurelia/dev-tasks/${taskId}/comments` : null, fetchJson, { revalidateOnFocus: true })
+  return useSWR<DevCommentsData>(taskId ? `/api/aurelia/dev-tasks/${taskId}/comments` : null, fetchJson, SWR_OPTIONS)
 }

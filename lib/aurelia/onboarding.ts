@@ -1,9 +1,10 @@
 import { createCrmClient } from '@/lib/supabase/crm'
 import { ONBOARDING_PIPELINE_ID, type AureliaOnboardingData, type OnboardingOpportunity, type OnboardingStage } from './onboarding-shared'
+import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
+import { cachedLoad, timed } from './server-cache'
 
 type Row = Record<string, unknown>
 
-const PAGE_SIZE = 1000
 const MAX_OPPORTUNITIES = 10000
 const CONTACT_BATCH = 200
 
@@ -28,11 +29,23 @@ const numeric = (row: Row, keys: string[]) => {
 const STAGE_KEYS = ['stage_id', 'pipeline_stage_id']
 const STAGE_ORDER_KEYS = ['position', 'order', 'sort_order', 'order_index', 'index']
 
+// Columnas que se leen de cada tabla. Como los nombres no están documentados,
+// se lee una fila de muestra y se piden solo las candidatas que existen.
+const OPPORTUNITY_COLUMNS = ['id', 'contact_id', 'title', 'name', ...STAGE_KEYS, 'stage_at', 'stage_changed_at', 'created_at', 'updated_at']
+const CONTACT_COLUMNS = ['id', 'name', 'full_name', 'email', 'email_address', 'phone', 'phone_number', 'whatsapp', 'mobile']
+
+const existingColumns = (sample: Row, candidates: string[]) => candidates.filter((column) => column in sample).join(',')
+
+/** Onboarding del CRM, compartido unos minutos entre visitas (ver server-cache). */
+export function getAureliaOnboarding(): Promise<AureliaOnboardingData> {
+  return cachedLoad('onboarding', loadAureliaOnboarding, { shouldCache: (data) => data.available })
+}
+
 /**
  * Oportunidades del pipeline de onboarding (cuenta AURELIA) con su etapa actual
  * y el contacto asociado. Solo lee ese pipeline y los contactos que usa.
  */
-export async function getAureliaOnboarding(): Promise<AureliaOnboardingData> {
+async function loadAureliaOnboarding(): Promise<AureliaOnboardingData> {
   let crm: ReturnType<typeof createCrmClient>
   try {
     crm = createCrmClient()
@@ -53,13 +66,15 @@ export async function getAureliaOnboarding(): Promise<AureliaOnboardingData> {
       .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
       .map(({ id, name }, position) => ({ id, name, position }))
 
-    const opportunityRows: Row[] = []
-    for (let from = 0; from < MAX_OPPORTUNITIES; from += PAGE_SIZE) {
-      const { data, error } = await crm.from('opportunities').select('*').eq('pipeline_id', ONBOARDING_PIPELINE_ID).order('id').range(from, from + PAGE_SIZE - 1)
-      if (error) throw new Error(`opportunities: ${error.message}`)
-      opportunityRows.push(...((data ?? []) as Row[]))
-      if ((data ?? []).length < PAGE_SIZE) break
-    }
+    const opportunitySample = await crm.from('opportunities').select('*').eq('pipeline_id', ONBOARDING_PIPELINE_ID).limit(1)
+    if (opportunitySample.error) throw new Error(`opportunities: ${opportunitySample.error.message}`)
+    const sample = (opportunitySample.data?.[0] ?? null) as Row | null
+    const opportunityRows: Row[] = sample
+      ? (await timed('opportunities (onboarding)', () => fetchById<Row>((afterId) => {
+          const query = crm.from('opportunities').select(existingColumns(sample, OPPORTUNITY_COLUMNS)).eq('pipeline_id', ONBOARDING_PIPELINE_ID).order('id').limit(CRM_PAGE_SIZE)
+          return afterId ? query.gt('id', afterId) : query
+        }, MAX_OPPORTUNITIES).catch((error: Error) => { throw new Error(`opportunities: ${error.message}`) }), (result) => result.rows.length)).rows
+      : []
 
     const stageKey = STAGE_KEYS.find((key) => opportunityRows.some((row) => row[key]))
     if (opportunityRows.length && !stageKey) {
@@ -68,11 +83,20 @@ export async function getAureliaOnboarding(): Promise<AureliaOnboardingData> {
 
     const contactIds = [...new Set(opportunityRows.map((row) => text(row, ['contact_id'])).filter((id): id is string => Boolean(id)))]
     const contactsById = new Map<string, Row>()
-    for (let index = 0; index < contactIds.length; index += CONTACT_BATCH) {
-      const batch = contactIds.slice(index, index + CONTACT_BATCH)
-      const { data, error } = await crm.from('contacts').select('*').in('id', batch)
-      if (error) throw new Error(`contacts: ${error.message}`)
-      for (const row of (data ?? []) as Row[]) contactsById.set(String(row.id), row)
+    if (contactIds.length) {
+      const contactSample = await crm.from('contacts').select('*').eq('id', contactIds[0]).limit(1)
+      if (contactSample.error) throw new Error(`contacts: ${contactSample.error.message}`)
+      const sampleContact = (contactSample.data?.[0] ?? null) as Row | null
+      const contactColumns = sampleContact ? existingColumns(sampleContact, CONTACT_COLUMNS) : '*'
+      await timed('contacts (onboarding)', async () => {
+        for (let index = 0; index < contactIds.length; index += CONTACT_BATCH) {
+          const batch = contactIds.slice(index, index + CONTACT_BATCH)
+          const { data, error } = await crm.from('contacts').select(contactColumns).in('id', batch)
+          if (error) throw new Error(`contacts: ${error.message}`)
+          for (const row of (data ?? []) as unknown as Row[]) contactsById.set(String(row.id), row)
+        }
+        return contactsById
+      }, (map) => map.size)
     }
 
     const opportunities: OnboardingOpportunity[] = opportunityRows.map((row) => {
