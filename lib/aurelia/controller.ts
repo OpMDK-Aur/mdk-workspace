@@ -14,11 +14,14 @@ import {
   type MessageRow,
   type SourceStatus,
 } from './controller-shared'
+import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
+import { cachedLoad, timed } from './server-cache'
+import { AURELIA_SUPABASE_PAUSED, pausedData } from './supabase-pause'
 
 // Todas las lecturas van por PostgREST con la clave publicable del CRM: cada
 // request corre con el statement_timeout del rol (3 s por defecto en Supabase),
 // en páginas chicas y de a una por vez, siempre con columnas explícitas.
-const PAGE_SIZE = 1000
+const PAGE_SIZE = CRM_PAGE_SIZE
 const MAX_CONFIG_ROWS = 20_000
 const MAX_MESSAGE_ROWS = 30_000
 const MAX_OPPORTUNITY_ROWS = 10_000
@@ -32,17 +35,6 @@ type PageResult = { data: unknown[] | null; error: { message: string } | null }
 const str = (value: unknown) => (typeof value === 'string' && value ? value : null)
 const ok = (truncated = false): SourceStatus => ({ ok: true, error: null, truncated })
 const failed = (error: unknown): SourceStatus => ({ ok: false, error: error instanceof Error ? error.message : String(error), truncated: false })
-
-async function fetchPaged(fetchPage: (from: number, to: number) => PromiseLike<PageResult>, max = MAX_CONFIG_ROWS) {
-  const rows: Row[] = []
-  for (let from = 0; from < max; from += PAGE_SIZE) {
-    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1)
-    if (error) throw new Error(error.message)
-    rows.push(...((data ?? []) as Row[]))
-    if ((data ?? []).length < PAGE_SIZE) return { rows, truncated: false }
-  }
-  return { rows, truncated: true }
-}
 
 /**
  * Recorre una tabla grande de la más reciente a la más vieja con paginación por
@@ -82,7 +74,17 @@ async function loadSection(name: string, sources: Record<string, SourceStatus>, 
   }
 }
 
-export async function getControllerConfig(): Promise<ControllerConfigData | { available: false; message: string }> {
+type ConfigResult = ControllerConfigData | { available: false; message: string }
+
+/** Estado de los agentes por cliente, compartido unos minutos entre visitas (ver server-cache). */
+export function getControllerConfig(): Promise<ConfigResult> {
+  if (AURELIA_SUPABASE_PAUSED) return Promise.resolve(pausedData)
+  return cachedLoad('configuración de agentes', loadControllerConfig, {
+    shouldCache: (data) => !('available' in data) && Object.values(data.sources).every((source) => source.ok),
+  })
+}
+
+async function loadControllerConfig(): Promise<ConfigResult> {
   let crm: Crm
   try {
     crm = createCrmClient()
@@ -92,10 +94,15 @@ export async function getControllerConfig(): Promise<ControllerConfigData | { av
 
   const byClient: Record<string, ClientConfig> = {}
   const sources: Record<string, SourceStatus> = {}
+  const scanTable = (table: string, columns: string) =>
+    timed(table, () => fetchById<Row>((afterId) => {
+      const query = crm.from(table).select(columns).order('id').limit(CRM_PAGE_SIZE)
+      return afterId ? query.gt('id', afterId) : query
+    }, MAX_CONFIG_ROWS), (result) => result.rows.length)
 
   await Promise.all([
     loadSection('sofia', sources, async () => {
-      const result = await fetchPaged((from, to) => crm.from('agent_conversationals').select('id,client_id,is_active,is_archived,config_at').order('id').range(from, to))
+      const result = await scanTable('agent_conversationals', 'id,client_id,is_active,is_archived,config_at')
       for (const row of result.rows) {
         const config = configFor(byClient, row.client_id)
         if (!config) continue
@@ -107,9 +114,7 @@ export async function getControllerConfig(): Promise<ControllerConfigData | { av
       return result
     }),
     loadSection('lucas', sources, async () => {
-      const result = await fetchPaged((from, to) =>
-        crm.from('agent_conversation_analysis').select('id,client_id,is_active,tags_is_active,opportunities_move_is_active,qualify_is_active').order('id').range(from, to),
-      )
+      const result = await scanTable('agent_conversation_analysis', 'id,client_id,is_active,tags_is_active,opportunities_move_is_active,qualify_is_active')
       for (const row of result.rows) {
         const config = configFor(byClient, row.client_id)
         if (!config) continue
@@ -123,7 +128,7 @@ export async function getControllerConfig(): Promise<ControllerConfigData | { av
       return result
     }),
     loadSection('lucasResults', sources, async () => {
-      const result = await fetchPaged((from, to) => crm.from('agent_conversation_analysis_result').select('id,client_id,tags_at,opportunities_at,qualify_at').order('id').range(from, to))
+      const result = await scanTable('agent_conversation_analysis_result', 'id,client_id,tags_at,opportunities_at,qualify_at')
       for (const row of result.rows) {
         const config = configFor(byClient, row.client_id)
         if (!config) continue
@@ -134,7 +139,7 @@ export async function getControllerConfig(): Promise<ControllerConfigData | { av
       return result
     }),
     loadSection('lucasOpportunities', sources, async () => {
-      const result = await fetchPaged((from, to) => crm.from('agent_conversation_analysis_opportunities').select('id,client_id').order('id').range(from, to))
+      const result = await scanTable('agent_conversation_analysis_opportunities', 'id,client_id')
       for (const row of result.rows) {
         const config = configFor(byClient, row.client_id)
         if (config) config.lucas.autoOpportunities = true
@@ -142,7 +147,7 @@ export async function getControllerConfig(): Promise<ControllerConfigData | { av
       return result
     }),
     loadSection('devices', sources, async () => {
-      const result = await fetchPaged((from, to) => crm.from('gowa_devices').select('id,client_id,state').order('id').range(from, to))
+      const result = await scanTable('gowa_devices', 'id,client_id,state')
       for (const row of result.rows) {
         const config = configFor(byClient, row.client_id)
         if (!config) continue
@@ -232,7 +237,8 @@ async function computeActivity(hours: ActivityWindowHours): Promise<ControllerAc
 // Evita que varias pestañas o refrescos repitan el mismo recorrido de `messages`.
 const activityCache = new Map<ActivityWindowHours, { at: number; promise: Promise<ControllerActivityData> }>()
 
-export function getControllerActivity(hours: ActivityWindowHours, { force = false } = {}) {
+export function getControllerActivity(hours: ActivityWindowHours, { force = false } = {}): Promise<ControllerActivityData> {
+  if (AURELIA_SUPABASE_PAUSED) return Promise.resolve(pausedData)
   const cached = activityCache.get(hours)
   const age = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY
   if (cached && age < (force ? MIN_FORCE_INTERVAL_MS : CACHE_TTL_MS)) return cached.promise

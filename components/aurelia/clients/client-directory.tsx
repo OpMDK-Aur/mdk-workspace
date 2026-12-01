@@ -1,7 +1,7 @@
 'use client'
 
 import { useDeferredValue, useMemo, useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AureliaDataset } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
@@ -18,11 +18,13 @@ type Props = {
   dataset: Extract<AureliaDataset, { available: true }>
   onboarding: AureliaOnboardingData
   config: ControllerConfigData | { available: false; message: string }
+  /** Onboarding y configuración llegan después de la tabla; mientras tanto no son un error. */
+  loading?: { onboarding: boolean; config: boolean }
   initialView: QuickView
   actions: ClientActions
 }
 
-export function ClientDirectory({ dataset, onboarding, config, initialView, actions }: Props) {
+export function ClientDirectory({ dataset, onboarding, config, loading, initialView, actions }: Props) {
   const [view, setView] = useState<QuickView>(initialView)
   const [filters, setFilters] = useState<DirectoryFilters>(DEFAULT_FILTERS)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -77,7 +79,14 @@ export function ClientDirectory({ dataset, onboarding, config, initialView, acti
 
       <ClientDirectoryFilters filters={filters} onChange={setFilters} stages={stages} currency={dataset.currency} open={moreOpen} onOpenChange={setMoreOpen} />
 
-      {configReady ? (
+      {(loading?.config || loading?.onboarding) && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          {loading.config && loading.onboarding ? 'Cargando estado de los agentes y onboarding...' : loading.config ? 'Cargando estado de los agentes...' : 'Cargando onboarding...'}
+          {' '}Las señales y vistas rápidas se completan al terminar.
+        </p>
+      )}
+      {loading?.config ? null : configReady ? (
         <ControllerSourcesNotice config={configReady} activity={analysis.activity} analyzing={analysis.analyzing} />
       ) : (
         <p className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -85,7 +94,7 @@ export function ClientDirectory({ dataset, onboarding, config, initialView, acti
           {'message' in config ? config.message : 'No se pudo cargar el estado de los agentes.'}
         </p>
       )}
-      {!onboarding.available && <p className="text-xs text-muted-foreground">Onboarding no disponible: {onboarding.message}</p>}
+      {!onboarding.available && !loading?.onboarding && <p className="text-xs text-muted-foreground">Onboarding no disponible: {onboarding.message}</p>}
 
       <SignalLegend />
 

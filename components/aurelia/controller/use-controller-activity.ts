@@ -2,6 +2,7 @@
 
 import useSWR from 'swr'
 import type { ActivityWindowHours, ControllerActivityData } from '@/lib/aurelia/controller-shared'
+import { AURELIA_SUPABASE_PAUSED, withPause } from '../use-supabase-pause'
 
 export const activityUrl = (hours: ActivityWindowHours) => `/api/aurelia/controller/activity?hours=${hours}`
 
@@ -14,11 +15,12 @@ export async function fetchActivity(url: string): Promise<ControllerActivityData
 
 /** Recorre `messages` solo cuando el usuario lo pide; nunca al enfocar la pestaña. */
 export function useControllerActivity(hours: ActivityWindowHours | null) {
-  return useSWR<ControllerActivityData>(hours ? activityUrl(hours) : null, fetchActivity, {
+  const swr = useSWR<ControllerActivityData>(hours && !AURELIA_SUPABASE_PAUSED ? activityUrl(hours) : null, fetchActivity, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     revalidateIfStale: false,
     shouldRetryOnError: false,
     dedupingInterval: 60_000,
   })
+  return hours ? withPause(swr) : swr
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, ChevronRight, Info, Minus } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -8,6 +9,7 @@ type Trend = { delta: number; goodWhenUp: boolean; format: (value: number) => st
 
 const KPI_INFO: Record<KpiKey, string> = {
   mrr: 'Ingreso mensual recurrente de hoy: suma lo que pagan por mes las suscripciones activas y las que tienen un pago pendiente.',
+  mrr_periodo: 'MRR de las cuentas que pagaron en algún momento del período elegido: ya pagaban antes de que termine y no se habían dado de baja cuando empezó. Incluye las que se fueron durante el período. Se calcula con el valor mensual de su plan actual.',
   altas: 'Clientes que entraron por primera vez en el período, aunque estén en prueba. Cada cliente cuenta una sola vez, por la fecha de su primera suscripción. No incluye las cuentas internas de Aurelia y MDK.',
   activaciones: 'Clientes que empezaron a pagar su plan actual en el período, aunque se hayan dado de alta antes. Si el plan tuvo prueba, cuenta el día en que terminó; si no, el día en que se creó. No cuentan las pruebas ni los planes gratis. Ejemplo: entra el 10 con 7 días de prueba y paga el 17: es Alta el 10 y Activación el 17. La fecha es estimada porque el CRM no guarda el cambio de estado.',
   bajas: 'Todos los clientes cuya suscripción finalizó en el período, incluidas las pruebas que no se convirtieron.',
@@ -18,15 +20,43 @@ const KPI_INFO: Record<KpiKey, string> = {
   trial: 'Clientes con una prueba vigente. Todavía no pagan, así que no suman MRR.',
   churn: 'Todas las bajas del período divididas por los clientes activos que había al inicio del período.',
   churn_pago: 'Bajas pagas del período divididas por los clientes activos que había al inicio. Es el churn real de clientes que pagaban: no lo inflan las pruebas que se van sin convertir.',
-  arpa: 'Ingreso promedio por cuenta: el MRR dividido por las cuentas que pagan. Abajo ves el MRR que entró y el que se perdió en el período.',
+  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, el movimiento del período elegido: MRR nuevo (altas que hoy pagan), MRR ganado (todos los que empezaron a pagar, incluidas conversiones de clientes anteriores), MRR perdido (bajas de clientes que pagaban) y el neto. "Ganado / perdido" indica cuántos pesos entraron por cada peso que se fue: por encima de 1x el MRR crece.',
 }
 
-function KpiCard({ kpi, label, value, hint, trend, emphasis, onSelect }: { kpi: KpiKey; label: string; value: string; hint: string; trend?: Trend; emphasis?: boolean; onSelect: () => void }) {
+function MrrMovement({ current, previous, money }: { current: PeriodMetrics; previous: PeriodMetrics; money: (value: number) => string }) {
+  const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${money(Math.abs(value))}`
+  const ratio = current.mrrRatio === null ? (current.mrrGanado > 0 ? 'sin pérdidas' : '—') : `${current.mrrRatio.toLocaleString('es-AR', { maximumFractionDigits: 1 })}x`
+  const netDelta = current.mrrNeto - previous.mrrNeto
+  const rows = [
+    { label: 'MRR nuevo', value: money(current.mrrNuevo), tone: '' },
+    { label: 'MRR ganado', value: money(current.mrrGanado), tone: 'text-chart-2' },
+    { label: 'MRR perdido', value: money(current.mrrPerdido), tone: current.mrrPerdido > 0 ? 'text-destructive' : '' },
+    { label: 'Ganado / perdido', value: ratio, tone: '' },
+  ]
+  return (
+    <div className="mt-1 flex flex-col gap-2 border-t pt-3">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+        {rows.map((row) => (
+          <div key={row.label} className="flex flex-col gap-0.5">
+            <dt className="text-muted-foreground">{row.label}</dt>
+            <dd className={cn('font-semibold tabular-nums text-foreground', row.tone)}>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Neto del período <span className={cn('font-semibold tabular-nums', current.mrrNeto > 0 ? 'text-chart-2' : current.mrrNeto < 0 ? 'text-destructive' : 'text-foreground')}>{signed(current.mrrNeto)}</span>
+        <span className="tabular-nums"> · {signed(netDelta)} vs. período anterior</span>
+      </p>
+    </div>
+  )
+}
+
+function KpiCard({ kpi, label, value, hint, trend, emphasis, className, children, onSelect }: { kpi: KpiKey; label: string; value: string; hint: string; trend?: Trend; emphasis?: boolean; className?: string; children?: ReactNode; onSelect: () => void }) {
   const direction = trend ? Math.sign(trend.delta) : 0
   const positive = trend ? (direction > 0) === trend.goodWhenUp : false
   const TrendIcon = direction > 0 ? ArrowUpRight : direction < 0 ? ArrowDownRight : Minus
   return (
-    <div className="relative">
+    <div className={cn('relative', className)}>
     <button type="button" onClick={onSelect} className="group h-full w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`${label}: ${value}. Ver clientes`}>
       <Card className={cn('h-full gap-0 py-0 transition-colors group-hover:border-primary/50 group-hover:bg-muted/40', emphasis && 'border-primary/40 bg-primary/5')}>
         <CardContent className="flex flex-col gap-2 p-4">
@@ -44,6 +74,7 @@ function KpiCard({ kpi, label, value, hint, trend, emphasis, onSelect }: { kpi: 
             )}
             <span className="truncate">{hint}</span>
           </div>
+          {children}
         </CardContent>
       </Card>
     </button>
@@ -71,6 +102,7 @@ export function AureliaKpiGrid({ current, previous, snapshot, currency, periodLa
   return (
     <section aria-label="Indicadores" className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6">
       <KpiCard kpi="mrr" emphasis label="MRR actual" value={money(snapshot.mrr)} hint={`${count(snapshot.pagando)} cuentas pagando`} onSelect={() => onSelect('mrr')} />
+      <KpiCard kpi="mrr_periodo" label={`MRR · ${periodLabel}`} value={money(current.mrrPeriodo)} hint={`${count(current.pagandoPeriodo)} cuentas pagaron`} trend={{ delta: current.mrrPeriodo - previous.mrrPeriodo, goodWhenUp: true, format: money }} onSelect={() => onSelect('mrr_periodo')} />
       <KpiCard kpi="altas" label={`Altas · ${periodLabel}`} value={count(current.altas)} hint={vsPrevious} trend={{ delta: current.altas - previous.altas, goodWhenUp: true, format: count }} onSelect={() => onSelect('altas')} />
       <KpiCard kpi="activaciones" label={`Activaciones · ${periodLabel}`} value={count(current.activaciones)} hint="empezaron a pagar" trend={{ delta: current.activaciones - previous.activaciones, goodWhenUp: true, format: count }} onSelect={() => onSelect('activaciones')} />
       <KpiCard kpi="bajas" label={`Bajas · ${periodLabel}`} value={count(current.bajas)} hint={vsPrevious} trend={{ delta: current.bajas - previous.bajas, goodWhenUp: false, format: count }} onSelect={() => onSelect('bajas')} />
@@ -78,9 +110,11 @@ export function AureliaKpiGrid({ current, previous, snapshot, currency, periodLa
       <KpiCard kpi="activos" label="Clientes activos" value={count(snapshot.activos)} hint="suscripción al día" onSelect={() => onSelect('activos')} />
       <KpiCard kpi="past_due" label="Pago pendiente" value={count(snapshot.pagoPendiente)} hint="siguen sumando MRR" onSelect={() => onSelect('past_due')} />
       <KpiCard kpi="trial" label="En prueba" value={count(snapshot.enPrueba)} hint="trial vigente, aún sin MRR" onSelect={() => onSelect('trial')} />
-      <KpiCard kpi="churn" label="Churn del período" value={percent(current.churnRate)} hint={`sobre ${count(current.activosInicio)} activos al inicio`} trend={current.churnRate !== null && previous.churnRate !== null ? { delta: current.churnRate - previous.churnRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn')} />
-      <KpiCard kpi="churn_pago" label="Churn pago" value={percent(current.churnPagoRate)} hint={`${count(current.bajasPagas)} bajas pagas sobre ${count(current.activosInicio)} activos`} trend={current.churnPagoRate !== null && previous.churnPagoRate !== null ? { delta: current.churnPagoRate - previous.churnPagoRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn_pago')} />
-      <KpiCard kpi="arpa" label="ARPA" value={snapshot.arpa === null ? '—' : money(snapshot.arpa)} hint={`MRR nuevo ${money(current.mrrNuevo)} · perdido ${money(current.mrrPerdido)}`} onSelect={() => onSelect('arpa')} />
+      <KpiCard kpi="churn" label={`Churn · ${periodLabel}`} value={percent(current.churnRate)} hint={`sobre ${count(current.activosInicio)} activos al inicio`} trend={current.churnRate !== null && previous.churnRate !== null ? { delta: current.churnRate - previous.churnRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn')} />
+      <KpiCard kpi="churn_pago" label={`Churn pago · ${periodLabel}`} value={percent(current.churnPagoRate)} hint={`${count(current.bajasPagas)} bajas pagas sobre ${count(current.activosInicio)} activos`} trend={current.churnPagoRate !== null && previous.churnPagoRate !== null ? { delta: current.churnPagoRate - previous.churnPagoRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn_pago')} />
+      <KpiCard kpi="arpa" className="col-span-2 lg:col-span-1" label={`ARPA · MRR ${periodLabel}`} value={snapshot.arpa === null ? '—' : money(snapshot.arpa)} hint={`por cuenta, sobre ${count(snapshot.pagando)} que pagan hoy`} onSelect={() => onSelect('arpa')}>
+        <MrrMovement current={current} previous={previous} money={money} />
+      </KpiCard>
     </section>
   )
 }
