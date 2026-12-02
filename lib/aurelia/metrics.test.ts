@@ -65,6 +65,21 @@ describe('Aurelia metrics', () => {
     expect(metrics.mrrGanado).toBe(280)
     expect(metrics.mrrNuevo).toBeLessThanOrEqual(metrics.mrrGanado)
     expect(metrics.activaciones).toBe(3)
+    expect(metrics.mrrConversiones).toBe(100)
+    // Inicio: a y e (c se fue sin haber pagado). Final: a, b, e, g.
+    expect(metrics.mrrInicio).toBe(150)
+    expect(metrics.mrrFinal).toBe(350)
+  })
+
+  it('closes start + gained − lost = end MRR', () => {
+    const withChurn = [
+      ...clients.map((row) => (row.id === 'c' ? { ...row, activatedAt: '2026-02-01T00:00:00Z' } : row)),
+      client({ id: 'h', status: 'churned', startedAt: '2026-11-02T00:00:00Z', activatedAt: '2026-11-02T00:00:00Z', churnedAt: '2026-11-20T00:00:00Z', planMonthlyPrice: 80 }),
+      client({ id: 'i', name: 'Aurelia interna', status: 'active', startedAt: '2026-11-03T00:00:00Z', mrr: 100 }),
+    ]
+    const metrics = computePeriodMetrics(withChurn, november)
+    expect(metrics.mrrPerdido).toBe(180)
+    expect(metrics.mrrInicio + metrics.mrrGanado - metrics.mrrPerdido).toBe(metrics.mrrFinal)
   })
 
   it('separates bajas of clients that paid at least once and their churn', () => {

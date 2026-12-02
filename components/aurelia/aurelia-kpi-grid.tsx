@@ -20,7 +20,7 @@ const KPI_INFO: Record<KpiKey, string> = {
   trial: 'Clientes con una prueba vigente. Todavía no pagan, así que no suman MRR.',
   churn: 'Todas las bajas del período divididas por los clientes activos que había al inicio del período.',
   churn_pago: 'Bajas pagas del período divididas por los clientes activos que había al inicio. Es el churn real de clientes que pagaban: no lo inflan las pruebas que se van sin convertir.',
-  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, el movimiento del período elegido: MRR ganado (la suma del MRR de todas las cuentas que empezaron a pagar en el período, aunque después se hayan ido), MRR nuevo (la parte del ganado que viene de altas del período; el resto son conversiones de clientes anteriores), MRR perdido (bajas de clientes que pagaban). Todos se calculan con el valor mensual del plan de cada cuenta y el neto. "Ganado / perdido" indica cuántos pesos entraron por cada peso que se fue: por encima de 1x el MRR crece.',
+  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, cómo se movió el MRR en el período elegido, en una cuenta que cierra: MRR al inicio, más el nuevo (altas del período que empezaron a pagar), más las conversiones (clientes anteriores que empezaron a pagar), menos el perdido (bajas de clientes que pagaban), da el MRR al final. Nuevo y conversiones forman el MRR ganado, que incluye a quienes pagaron y se fueron dentro del período. Todo se calcula con el valor mensual del plan de cada cuenta y sin cuentas internas y el neto. "Ganado / perdido" indica cuántos pesos entraron por cada peso que se fue: por encima de 1x el MRR crece.',
 }
 
 function MrrMovement({ current, previous, money }: { current: PeriodMetrics; previous: PeriodMetrics; money: (value: number) => string }) {
@@ -28,24 +28,28 @@ function MrrMovement({ current, previous, money }: { current: PeriodMetrics; pre
   const ratio = current.mrrRatio === null ? (current.mrrGanado > 0 ? 'sin pérdidas' : '—') : `${current.mrrRatio.toLocaleString('es-AR', { maximumFractionDigits: 1 })}x`
   const netDelta = current.mrrNeto - previous.mrrNeto
   const rows = [
-    { label: 'MRR nuevo', value: money(current.mrrNuevo), tone: '' },
-    { label: 'MRR ganado', value: money(current.mrrGanado), tone: 'text-chart-2' },
-    { label: 'MRR perdido', value: money(current.mrrPerdido), tone: current.mrrPerdido > 0 ? 'text-destructive' : '' },
-    { label: 'Ganado / perdido', value: ratio, tone: '' },
+    { label: 'MRR al inicio', value: money(current.mrrInicio), tone: 'text-foreground' },
+    { label: '+ Nuevo (altas)', value: money(current.mrrNuevo), tone: 'text-chart-2' },
+    { label: '+ Conversiones', value: money(current.mrrConversiones), tone: 'text-chart-2' },
+    { label: '− Perdido', value: money(current.mrrPerdido), tone: current.mrrPerdido > 0 ? 'text-destructive' : 'text-foreground' },
   ]
   return (
     <div className="mt-1 flex flex-col gap-2 border-t pt-3">
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+      <dl className="flex flex-col gap-1 text-xs">
         {rows.map((row) => (
-          <div key={row.label} className="flex flex-col gap-0.5">
+          <div key={row.label} className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className={cn('font-semibold tabular-nums text-foreground', row.tone)}>{row.value}</dd>
+            <dd className={cn('font-semibold tabular-nums', row.tone)}>{row.value}</dd>
           </div>
         ))}
+        <div className="mt-1 flex items-baseline justify-between gap-3 border-t pt-1.5">
+          <dt className="font-medium text-foreground">= MRR al final</dt>
+          <dd className="font-semibold tabular-nums text-foreground">{money(current.mrrFinal)}</dd>
+        </div>
       </dl>
       <p className="text-xs text-muted-foreground">
-        Neto del período <span className={cn('font-semibold tabular-nums', current.mrrNeto > 0 ? 'text-chart-2' : current.mrrNeto < 0 ? 'text-destructive' : 'text-foreground')}>{signed(current.mrrNeto)}</span>
-        <span className="tabular-nums"> · {signed(netDelta)} vs. período anterior</span>
+        Ganado {money(current.mrrGanado)} · neto <span className={cn('font-semibold tabular-nums', current.mrrNeto > 0 ? 'text-chart-2' : current.mrrNeto < 0 ? 'text-destructive' : 'text-foreground')}>{signed(current.mrrNeto)}</span>
+        <span className="tabular-nums"> ({signed(netDelta)} vs. anterior)</span> · ganado / perdido {ratio}
       </p>
     </div>
   )
