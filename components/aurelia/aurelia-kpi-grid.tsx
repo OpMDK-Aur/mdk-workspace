@@ -20,7 +20,7 @@ const KPI_INFO: Record<KpiKey, string> = {
   trial: 'Clientes con una prueba vigente. Todavía no pagan, así que no suman MRR.',
   churn: 'Todas las bajas del período divididas por los clientes activos que había al inicio del período.',
   churn_pago: 'Bajas pagas del período divididas por los clientes activos que había al inicio. Es el churn real de clientes que pagaban: no lo inflan las pruebas que se van sin convertir.',
-  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, el movimiento del período elegido: MRR nuevo (altas que hoy pagan), MRR ganado (todos los que empezaron a pagar, incluidas conversiones de clientes anteriores), MRR perdido (bajas de clientes que pagaban) y el neto. "Ganado / perdido" indica cuántos pesos entraron por cada peso que se fue: por encima de 1x el MRR crece.',
+  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, el movimiento del período elegido: MRR ganado (la suma del MRR de todas las cuentas que empezaron a pagar en el período, aunque después se hayan ido), MRR nuevo (la parte del ganado que viene de altas del período; el resto son conversiones de clientes anteriores), MRR perdido (bajas de clientes que pagaban). Todos se calculan con el valor mensual del plan de cada cuenta y el neto. "Ganado / perdido" indica cuántos pesos entraron por cada peso que se fue: por encima de 1x el MRR crece.',
 }
 
 function MrrMovement({ current, previous, money }: { current: PeriodMetrics; previous: PeriodMetrics; money: (value: number) => string }) {

@@ -132,8 +132,15 @@ export function isTrialOnly(client: Pick<AureliaClient, 'status' | 'activatedAt'
   return client.status === 'trial' || (client.status === 'churned' && client.activatedAt === null)
 }
 
+/**
+ * Desde cuándo paga una cuenta: su activación estimada o, si no se pudo
+ * estimar y hoy paga, su alta. null si nunca pagó.
+ */
+const paidFrom = (client: AureliaClient) => (client.status === 'trial' ? null : client.activatedAt ?? (PAYING_STATUSES.includes(client.status) ? client.startedAt : null))
+
 const isAlta = (client: AureliaClient, range: DateRange) => inRange(client.startedAt, range) && !isInternalAccount(client)
-const isActivation = (client: AureliaClient, range: DateRange) => inRange(client.activatedAt, range) && !isInternalAccount(client)
+/** Empezó a pagar en el período (cliente nuevo o conversión de uno anterior). */
+const isActivation = (client: AureliaClient, range: DateRange) => inRange(paidFrom(client), range) && !isInternalAccount(client)
 const isBaja = (client: AureliaClient, range: DateRange) => client.status === 'churned' && inRange(client.churnedAt, range)
 /** Baja de un cliente que llegó a pagar al menos una vez (tiene una suscripción cobrada en su historial). */
 const isBajaPaga = (client: AureliaClient, range: DateRange) => isBaja(client, range) && client.activatedAt !== null && !isInternalAccount(client)
@@ -144,9 +151,7 @@ const isBajaPaga = (client: AureliaClient, range: DateRange) => isBaja(client, r
  * una cuenta que hoy paga se toma desde su alta.
  */
 export function isPayingDuring(client: AureliaClient, range: DateRange): boolean {
-  if (client.status === 'trial') return false
-  const paidFrom = client.activatedAt ?? (PAYING_STATUSES.includes(client.status) ? client.startedAt : null)
-  if (!(time(paidFrom) < range.end.getTime())) return false
+  if (!(time(paidFrom(client)) < range.end.getTime())) return false
   if (client.status !== 'churned') return true
   return time(client.churnedAt) >= range.start.getTime()
 }
@@ -174,9 +179,9 @@ export type PeriodMetrics = {
   pagandoPeriodo: number
   /** MRR de esas cuentas, con el valor mensual de su plan. */
   mrrPeriodo: number
-  /** MRR de los clientes nuevos (altas del período) que hoy pagan. */
+  /** MRR de las altas del período que empezaron a pagar en el período, aunque después se hayan ido. Es parte del MRR ganado. */
   mrrNuevo: number
-  /** MRR de los clientes que empezaron a pagar en el período (nuevos y conversiones de clientes anteriores). */
+  /** MRR de todas las cuentas que empezaron a pagar en el período (altas nuevas y conversiones de clientes anteriores). */
   mrrGanado: number
   /** MRR de las bajas del período de clientes que llegaron a pagar. */
   mrrPerdido: number
@@ -193,21 +198,23 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   const bajasPagasList = clients.filter((client) => isBajaPaga(client, range))
   const bajasPagas = bajasPagasList.length
   const activosInicio = clients.filter((client) => isActiveAt(client, range.start)).length
-  const mrrGanado = clients.filter((client) => isActivation(client, range)).reduce((sum, client) => sum + planPrice(client), 0)
+  const ganados = clients.filter((client) => isActivation(client, range))
+  const mrrGanado = ganados.reduce((sum, client) => sum + planPrice(client), 0)
+  const mrrNuevo = ganados.filter((client) => isAlta(client, range)).reduce((sum, client) => sum + planPrice(client), 0)
   const mrrPerdido = bajasPagasList.reduce((sum, client) => sum + planPrice(client), 0)
   const pagandoPeriodo = clients.filter((client) => isPayingDuring(client, range))
   return {
     pagandoPeriodo: pagandoPeriodo.length,
     mrrPeriodo: pagandoPeriodo.reduce((sum, client) => sum + planPrice(client), 0),
     altas: altas.length,
-    activaciones: clients.filter((client) => isActivation(client, range)).length,
+    activaciones: ganados.length,
     bajas: bajas.length,
     bajasPagas,
     netas: altas.length - bajas.length,
     activosInicio,
     churnRate: activosInicio > 0 ? bajas.length / activosInicio : null,
     churnPagoRate: activosInicio > 0 ? bajasPagas / activosInicio : null,
-    mrrNuevo: altas.reduce((sum, client) => sum + client.mrr, 0),
+    mrrNuevo,
     mrrGanado,
     mrrPerdido,
     mrrNeto: mrrGanado - mrrPerdido,
@@ -253,7 +260,7 @@ export function selectKpiClients(key: KpiKey, clients: AureliaClient[], range: D
     case 'netas': return [...altas(), ...bajas().filter((client) => !isAlta(client, range))]
     case 'activos': return clients.filter((client) => client.status === 'active')
     case 'trial': return clients.filter((client) => client.status === 'trial')
-    case 'activaciones': return clients.filter((client) => isActivation(client, range)).sort((a, b) => (b.activatedAt ?? '').localeCompare(a.activatedAt ?? ''))
+    case 'activaciones': return clients.filter((client) => isActivation(client, range)).sort((a, b) => (paidFrom(b) ?? '').localeCompare(paidFrom(a) ?? ''))
     case 'past_due': return clients.filter((client) => client.status === 'past_due')
   }
 }

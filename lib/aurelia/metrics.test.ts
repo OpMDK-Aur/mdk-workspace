@@ -51,6 +51,22 @@ describe('Aurelia metrics', () => {
     expect(selectKpiClients('arpa', withMovement, november).map((row) => row.id)).toEqual(['b', 'g', 'c'])
   })
 
+  it('sums the plan MRR of every account that started paying in the period', () => {
+    const withMovement = [
+      // b: alta de noviembre que paga pero sin activación estimada; antes quedaba fuera del ganado.
+      ...clients,
+      // h: alta de noviembre que pagó y se fue en el mismo mes; antes sumaba 0 al nuevo.
+      client({ id: 'h', status: 'churned', startedAt: '2026-11-02T00:00:00Z', activatedAt: '2026-11-02T00:00:00Z', churnedAt: '2026-11-20T00:00:00Z', planMonthlyPrice: 80 }),
+      // g: cliente anterior que se convirtió en noviembre.
+      client({ id: 'g', status: 'active', startedAt: '2026-08-01T00:00:00Z', activatedAt: '2026-11-12T00:00:00Z', mrr: 100 }),
+    ]
+    const metrics = computePeriodMetrics(withMovement, november)
+    expect(metrics.mrrNuevo).toBe(180)
+    expect(metrics.mrrGanado).toBe(280)
+    expect(metrics.mrrNuevo).toBeLessThanOrEqual(metrics.mrrGanado)
+    expect(metrics.activaciones).toBe(3)
+  })
+
   it('separates bajas of clients that paid at least once and their churn', () => {
     const withTrialChurn = [
       ...clients.map((row) => (row.id === 'c' ? { ...row, activatedAt: '2026-02-01T00:00:00Z' } : row)),
@@ -131,8 +147,9 @@ describe('Aurelia metrics', () => {
     ]
     const metrics = computePeriodMetrics(withActivation, november)
     expect(metrics.altas).toBe(2)
-    expect(metrics.activaciones).toBe(1)
-    expect(selectKpiClients('activaciones', withActivation, november).map((row) => row.id)).toEqual(['mirs'])
+    // mirs se activó en noviembre; b es alta de noviembre que paga sin activación estimada (cuenta desde su alta).
+    expect(metrics.activaciones).toBe(2)
+    expect(selectKpiClients('activaciones', withActivation, november).map((row) => row.id)).toEqual(['mirs', 'b'])
   })
 
   it('builds a monthly series ending in the current month', () => {
