@@ -156,6 +156,7 @@ export function isTrialOnly(client: Pick<AureliaClient, 'status' | 'activatedAt'
  * estimar y hoy paga, su alta. null si nunca pagó.
  */
 const paidFrom = (client: AureliaClient) => (client.status === 'trial' ? null : client.activatedAt ?? (PAYING_STATUSES.includes(client.status) ? client.startedAt : null))
+export { paidFrom as clientPaidFrom }
 
 /** Creó la cuenta en el período, pague o no (pruebas incluidas). */
 const isRegistro = (client: AureliaClient, range: DateRange) => inRange(client.startedAt, range) && !isInternalAccount(client)
