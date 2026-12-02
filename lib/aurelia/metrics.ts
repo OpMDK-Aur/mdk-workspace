@@ -54,13 +54,31 @@ export const DATE_FIELD_OPTIONS: Array<{ value: DateField; label: string }> = [
   { value: 'churnedAt', label: 'Fecha de baja' },
 ]
 
-/** Rango a partir de dos fechas yyyy-mm-dd, ambas incluidas, en hora local. */
+/*
+ * Los períodos se cortan en hora de Argentina (UTC-3, sin horario de verano),
+ * no en la zona del entorno: el servidor corre en UTC y el navegador en la del
+ * usuario, y con cortes distintos una baja cerca de medianoche caía en meses
+ * distintos (y rompía la hidratación).
+ */
+const AR_OFFSET_MS = 3 * 60 * 60 * 1000
+
+/** Medianoche argentina del día dado; mes y día pueden desbordar (como en `Date.UTC`). */
+export function argentinaDate(year: number, month: number, day: number): Date {
+  return new Date(Date.UTC(year, month, day) + AR_OFFSET_MS)
+}
+
+function argentinaParts(date: Date) {
+  const shifted = new Date(date.getTime() - AR_OFFSET_MS)
+  return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth(), day: shifted.getUTCDate() }
+}
+
+/** Rango a partir de dos fechas yyyy-mm-dd, ambas incluidas, en hora argentina. */
 export function resolveCustomRange(from: string, to: string): DateRange | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return null
   const [fy, fm, fd] = from.split('-').map(Number)
   const [ty, tm, td] = to.split('-').map(Number)
-  const start = new Date(fy, fm - 1, fd)
-  const end = new Date(ty, tm - 1, td + 1)
+  const start = argentinaDate(fy, fm - 1, fd)
+  const end = argentinaDate(ty, tm - 1, td + 1)
   return end > start ? { start, end } : null
 }
 
@@ -86,18 +104,19 @@ export type DateRange = { start: Date; end: Date }
 /** `custom` necesita sus fechas; sin ellas (o inválidas) cae en "Este mes". */
 export function resolvePeriod(key: PeriodKey, now = new Date(), custom?: { from: string; to: string }): DateRange {
   if (key === 'custom') return (custom && resolveCustomRange(custom.from, custom.to)) ?? resolvePeriod('this_month', now)
-  const startOfMonth = (year: number, month: number) => new Date(year, month, 1)
-  const daysAgo = (days: number) => { const date = new Date(now); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() - days + 1); return date }
+  const today = argentinaParts(now)
+  const startOfMonth = (monthsBack: number) => argentinaDate(today.year, today.month - monthsBack, 1)
+  const daysAgo = (days: number) => argentinaDate(today.year, today.month, today.day - days + 1)
   switch (key) {
     case 'today': return { start: daysAgo(1), end: now }
     case 'last_7': return { start: daysAgo(7), end: now }
     case 'last_14': return { start: daysAgo(14), end: now }
-    case 'this_month': return { start: startOfMonth(now.getFullYear(), now.getMonth()), end: now }
-    case 'last_month': return { start: startOfMonth(now.getFullYear(), now.getMonth() - 1), end: startOfMonth(now.getFullYear(), now.getMonth()) }
+    case 'this_month': return { start: startOfMonth(0), end: now }
+    case 'last_month': return { start: startOfMonth(1), end: startOfMonth(0) }
     case 'last_30': return { start: daysAgo(30), end: now }
     case 'last_90': return { start: daysAgo(90), end: now }
-    case 'this_year': return { start: new Date(now.getFullYear(), 0, 1), end: now }
-    case 'last_12m': return { start: startOfMonth(now.getFullYear(), now.getMonth() - 11), end: now }
+    case 'this_year': return { start: argentinaDate(today.year, 0, 1), end: now }
+    case 'last_12m': return { start: startOfMonth(11), end: now }
   }
 }
 
@@ -308,16 +327,18 @@ export type MonthlyPoint = { key: string; label: string; altas: number; bajas: n
 
 /** Serie mensual. El MRR histórico se estima con el plan vigente de cada cliente. */
 export function computeMonthlySeries(clients: AureliaClient[], months = 12, now = new Date()): MonthlyPoint[] {
-  const formatter = new Intl.DateTimeFormat('es-AR', { month: 'short', year: '2-digit' })
+  const formatter = new Intl.DateTimeFormat('es-AR', { month: 'short', year: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
+  const today = argentinaParts(now)
   return Array.from({ length: months }, (_, index) => {
     const offset = months - 1 - index
-    const start = new Date(now.getFullYear(), now.getMonth() - offset, 1)
-    const nextMonth = new Date(now.getFullYear(), now.getMonth() - offset + 1, 1)
+    const start = argentinaDate(today.year, today.month - offset, 1)
+    const nextMonth = argentinaDate(today.year, today.month - offset + 1, 1)
     const end = nextMonth > now ? now : nextMonth
     const range = { start, end }
     const activeAtEnd = clients.filter((client) => isActiveAt(client, end))
+    const month = argentinaParts(start)
     return {
-      key: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
+      key: `${month.year}-${String(month.month + 1).padStart(2, '0')}`,
       label: formatter.format(start).replace('.', ''),
       altas: clients.filter((client) => isAlta(client, range)).length,
       bajas: clients.filter((client) => client.status === 'churned' && inRange(client.churnedAt, range)).length,

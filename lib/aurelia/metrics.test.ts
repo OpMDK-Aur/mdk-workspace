@@ -141,20 +141,28 @@ describe('Aurelia metrics', () => {
     expect(isInternalAccount({ name: 'Ferretería Admdker', email: 'ventas@ferre.com' })).toBe(false)
   })
 
-  it('resolves today, last 7 and last 14 days from local midnight', () => {
-    const now = new Date(2026, 10, 19, 15, 30)
-    expect(resolvePeriod('today', now)).toEqual({ start: new Date(2026, 10, 19), end: now })
-    expect(resolvePeriod('last_7', now).start).toEqual(new Date(2026, 10, 13))
-    expect(resolvePeriod('last_14', now).start).toEqual(new Date(2026, 10, 6))
-    expect(previousRange(resolvePeriod('today', now))).toEqual({ start: new Date(2026, 10, 18), end: new Date(2026, 10, 18, 15, 30) })
+  it('resolves today, last 7 and last 14 days from Argentina midnight', () => {
+    const now = new Date('2026-11-19T15:30:00-03:00')
+    expect(resolvePeriod('today', now)).toEqual({ start: new Date('2026-11-19T00:00:00-03:00'), end: now })
+    expect(resolvePeriod('last_7', now).start).toEqual(new Date('2026-11-13T00:00:00-03:00'))
+    expect(resolvePeriod('last_14', now).start).toEqual(new Date('2026-11-06T00:00:00-03:00'))
+    expect(previousRange(resolvePeriod('today', now))).toEqual({ start: new Date('2026-11-18T00:00:00-03:00'), end: new Date('2026-11-18T15:30:00-03:00') })
     const week = resolvePeriod('last_7', now)
     expect(previousRange(week)).toEqual({ start: new Date(week.start.getTime() - (now.getTime() - week.start.getTime())), end: week.start })
   })
 
+  it('cuts months in Argentina time, not in the runtime time zone', () => {
+    // 1 de diciembre 01:00 UTC todavía es 30 de noviembre en Argentina.
+    const now = new Date('2026-12-01T01:00:00Z')
+    expect(resolvePeriod('this_month', now).start).toEqual(new Date('2026-11-01T00:00:00-03:00'))
+    expect(resolvePeriod('last_month', now)).toEqual({ start: new Date('2026-10-01T00:00:00-03:00'), end: new Date('2026-11-01T00:00:00-03:00') })
+    expect(computeMonthlySeries([], 1, now)[0].key).toBe('2026-11')
+  })
+
   it('resolves custom ranges including both days', () => {
-    expect(resolveCustomRange('2026-11-01', '2026-11-15')).toEqual({ start: new Date(2026, 10, 1), end: new Date(2026, 10, 16) })
+    expect(resolveCustomRange('2026-11-01', '2026-11-15')).toEqual({ start: new Date('2026-11-01T00:00:00-03:00'), end: new Date('2026-11-16T00:00:00-03:00') })
     expect(resolveCustomRange('2026-11-15', '2026-11-01')).toBeNull()
-    const now = new Date(2026, 10, 19, 10)
+    const now = new Date('2026-11-19T10:00:00-03:00')
     expect(resolvePeriod('custom', now, { from: 'x', to: 'y' })).toEqual(resolvePeriod('this_month', now))
   })
 
