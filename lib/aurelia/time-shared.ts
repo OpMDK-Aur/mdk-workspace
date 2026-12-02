@@ -14,6 +14,12 @@ export const AURELIA_TASK_TYPES = [
 
 export type AureliaTaskType = (typeof AURELIA_TASK_TYPES)[number]
 
+export const AURELIA_TASK_TYPE_GROUPS = [
+  { prefix: 'RE', label: 'Reuniones' },
+  { prefix: 'TO', label: 'Tareas operativas' },
+  { prefix: 'SE', label: 'Seguimiento' },
+].map((group) => ({ ...group, types: AURELIA_TASK_TYPES.filter((type) => type.startsWith(`${group.prefix} /`)) }))
+
 export const isAureliaTaskType = (value: unknown): value is AureliaTaskType => AURELIA_TASK_TYPES.includes(value as AureliaTaskType)
 
 export type AureliaTimeEntry = {

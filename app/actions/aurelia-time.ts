@@ -30,9 +30,9 @@ function validateClient(clientId: string) {
   return id
 }
 
-/** Tipo de tarea válido o null (vacío = sin tipo). Rechaza textos fuera de la lista. */
+/** El tipo de tarea es obligatorio y tiene que ser uno de la lista. */
 function validateTaskType(value: string | null | undefined) {
-  if (value === undefined || value === null || value === '') return null
+  if (!value) throw new Error('Elegí el tipo de tarea.')
   if (!isAureliaTaskType(value)) throw new Error('Tipo de tarea inválido.')
   return value
 }

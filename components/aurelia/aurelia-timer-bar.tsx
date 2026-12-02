@@ -10,15 +10,9 @@ import { SearchCombobox } from '@/components/time-tracking/search-combobox'
 import { useTimerStore } from '@/lib/time-tracking/timer-store'
 import { cn } from '@/lib/utils'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { AURELIA_TASK_TYPES, entrySeconds, formatClock } from '@/lib/aurelia/time-shared'
+import { AURELIA_TASK_TYPE_GROUPS as TASK_TYPE_GROUPS, entrySeconds, formatClock } from '@/lib/aurelia/time-shared'
+import { AureliaTaskTypePrompt } from './task-type-prompt'
 import { useAureliaClientOptions, useAureliaTime, useNow } from './use-aurelia-time'
-
-const GROUP_LABELS: Record<string, string> = { RE: 'Reuniones', TO: 'Tareas operativas', SE: 'Seguimiento' }
-const TASK_TYPE_GROUPS = Object.entries(GROUP_LABELS).map(([prefix, label]) => ({
-  prefix,
-  label,
-  types: AURELIA_TASK_TYPES.filter((type) => type.startsWith(`${prefix} /`)),
-}))
 
 /** Misma barra que el timer de MDK, pero sobre los clientes del CRM de Aurelia. */
 export function AureliaTimerBar() {
@@ -97,6 +91,7 @@ export function AureliaTimerBar() {
 
   return (
     <div className="sticky top-0 z-40 border-b border-border bg-card shadow-sm">
+      <AureliaTaskTypePrompt />
       <div className="flex items-center gap-2 border-b border-border/50 px-4 pb-1 pt-2">
         <Gem className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
         <span className="text-xs text-muted-foreground">Timer</span>

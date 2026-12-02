@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { requestTaskType } from './task-type-prompt'
 import useSWR from 'swr'
 import { toast } from 'sonner'
 import { addAureliaTimeEntry, deleteAureliaTimeEntry, startAureliaTimer, stopAureliaTimer, updateAureliaRunning } from '@/app/actions/aurelia-time'
@@ -47,6 +48,8 @@ export function useAureliaTime() {
     isLoading,
     pending,
     start: async (clientId: string, clientName: string, descripcion?: string, tipoTarea?: string | null) => {
+      tipoTarea ||= await requestTaskType(clientName)
+      if (!tipoTarea) return false
       // Un solo timer a la vez entre MDK y Aurelia, para no contar el mismo tiempo dos veces.
       const mdkTimer = useTimerStore.getState()
       if (mdkTimer.isRunning) {
@@ -66,7 +69,11 @@ export function useAureliaTime() {
       if (result.error) toast.error(result.error)
       await mutate()
     },
-    addManual: (input: { clientId: string; clientName: string; fecha: string; minutes: number; descripcion?: string; tipoTarea?: string | null }) => perform(() => addAureliaTimeEntry(input), 'Horas cargadas'),
+    addManual: async (input: { clientId: string; clientName: string; fecha: string; minutes: number; descripcion?: string; tipoTarea?: string | null }) => {
+      const tipoTarea = input.tipoTarea || (await requestTaskType(input.clientName))
+      if (!tipoTarea) return false
+      return perform(() => addAureliaTimeEntry({ ...input, tipoTarea }), 'Horas cargadas')
+    },
     remove: (entryId: string) => perform(() => deleteAureliaTimeEntry(entryId), 'Entrada eliminada'),
   }
 }
