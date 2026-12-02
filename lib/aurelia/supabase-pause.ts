@@ -4,7 +4,7 @@
  * suscripciones y planes del CRM) y el control de acceso. Volver a `false`
  * para reactivar todo.
  */
-export const AURELIA_SUPABASE_PAUSED = true
+export const AURELIA_SUPABASE_PAUSED = false
 
 export const PAUSED_MESSAGE = 'Pausado temporalmente para aliviar la base de datos: por ahora solo se carga el listado de clientes.'
 
