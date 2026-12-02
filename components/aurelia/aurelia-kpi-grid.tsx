@@ -23,6 +23,16 @@ const KPI_INFO: Record<KpiKey, string> = {
   arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, cómo se movió el MRR en el período elegido, en una cuenta que cierra: MRR al inicio, más el nuevo (altas del período que empezaron a pagar), más las conversiones (clientes anteriores que empezaron a pagar), menos el perdido (bajas de clientes que pagaban), da el MRR al final. Nuevo y conversiones forman el MRR ganado, que incluye a quienes pagaron y se fueron dentro del período. Todo se calcula con el valor mensual del plan de cada cuenta y sin cuentas internas y el neto. "Ganado / perdido" indica cuántos pesos entraron por cada peso que se fue: por encima de 1x el MRR crece.',
 }
 
+/** Altas y bajas del período que no movieron MRR porque esas cuentas nunca pagaron. */
+function UnpaidMovement({ altas, bajas }: { altas: number; bajas: number }) {
+  const parts = [
+    altas > 0 && `${altas} ${altas === 1 ? 'alta que todavía no paga' : 'altas que todavía no pagan'}`,
+    bajas > 0 && `${bajas} ${bajas === 1 ? 'baja que no pagaba' : 'bajas que no pagaban'}`,
+  ].filter(Boolean)
+  if (parts.length === 0) return null
+  return <p className="text-xs text-muted-foreground">{`${parts.join(' y ')}: no mueven el MRR.`}</p>
+}
+
 function MrrMovement({ current, previous, money }: { current: PeriodMetrics; previous: PeriodMetrics; money: (value: number) => string }) {
   const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${money(Math.abs(value))}`
   const ratio = current.mrrRatio === null ? (current.mrrGanado > 0 ? 'sin pérdidas' : '—') : `${current.mrrRatio.toLocaleString('es-AR', { maximumFractionDigits: 1 })}x`
@@ -51,6 +61,7 @@ function MrrMovement({ current, previous, money }: { current: PeriodMetrics; pre
         Ganado {money(current.mrrGanado)} · neto <span className={cn('font-semibold tabular-nums', current.mrrNeto > 0 ? 'text-chart-2' : current.mrrNeto < 0 ? 'text-destructive' : 'text-foreground')}>{signed(current.mrrNeto)}</span>
         <span className="tabular-nums"> ({signed(netDelta)} vs. anterior)</span> · ganado / perdido {ratio}
       </p>
+      <UnpaidMovement altas={current.altas - current.altasPagas} bajas={current.bajas - current.bajasPagas} />
     </div>
   )
 }

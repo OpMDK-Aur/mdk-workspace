@@ -66,6 +66,9 @@ describe('Aurelia metrics', () => {
     expect(metrics.mrrNuevo).toBeLessThanOrEqual(metrics.mrrGanado)
     expect(metrics.activaciones).toBe(3)
     expect(metrics.mrrConversiones).toBe(100)
+    // Altas de noviembre: b y h pagaron; d sigue en prueba.
+    expect(metrics.altas).toBe(3)
+    expect(metrics.altasPagas).toBe(2)
     // Inicio: a y e (c se fue sin haber pagado). Final: a, b, e, g.
     expect(metrics.mrrInicio).toBe(150)
     expect(metrics.mrrFinal).toBe(350)

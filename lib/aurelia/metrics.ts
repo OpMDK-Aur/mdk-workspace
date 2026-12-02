@@ -183,6 +183,8 @@ export type PeriodMetrics = {
   mrrNuevo: number
   /** MRR de todas las cuentas que empezaron a pagar en el período (altas nuevas y conversiones de clientes anteriores). */
   mrrGanado: number
+  /** Altas del período que además empezaron a pagar en el período (las que forman el MRR nuevo). */
+  altasPagas: number
   /** Parte del MRR ganado que viene de clientes dados de alta antes del período. */
   mrrConversiones: number
   /** MRR de las bajas del período de clientes que llegaron a pagar. */
@@ -217,7 +219,8 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   const activosInicio = clients.filter((client) => isActiveAt(client, range.start)).length
   const ganados = clients.filter((client) => isActivation(client, range))
   const mrrGanado = ganados.reduce((sum, client) => sum + planPrice(client), 0)
-  const mrrNuevo = ganados.filter((client) => isAlta(client, range)).reduce((sum, client) => sum + planPrice(client), 0)
+  const altasPagas = ganados.filter((client) => isAlta(client, range))
+  const mrrNuevo = altasPagas.reduce((sum, client) => sum + planPrice(client), 0)
   const mrrPerdido = bajasPagasList.reduce((sum, client) => sum + planPrice(client), 0)
   const pagandoPeriodo = clients.filter((client) => isPayingDuring(client, range))
   return {
@@ -233,6 +236,7 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
     churnPagoRate: activosInicio > 0 ? bajasPagas / activosInicio : null,
     mrrNuevo,
     mrrGanado,
+    altasPagas: altasPagas.length,
     mrrConversiones: mrrGanado - mrrNuevo,
     mrrPerdido,
     mrrInicio: mrrAt(clients, range.start),
