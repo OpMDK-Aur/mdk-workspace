@@ -20,7 +20,9 @@ describe('Aurelia metrics', () => {
 
   it('counts altas, bajas and churn over clients active at the start', () => {
     const metrics = computePeriodMetrics(clients, november)
-    expect(metrics.altas).toBe(2)
+    // b se creó y empezó a pagar en noviembre; d se creó pero sigue en prueba.
+    expect(metrics.altas).toBe(1)
+    expect(metrics.registrosSinPago).toBe(1)
     expect(metrics.bajas).toBe(1)
     expect(metrics.netas).toBe(1)
     expect(metrics.activosInicio).toBe(3)
@@ -43,7 +45,7 @@ describe('Aurelia metrics', () => {
       client({ id: 'g', status: 'active', startedAt: '2026-08-01T00:00:00Z', activatedAt: '2026-11-12T00:00:00Z', mrr: 100 }),
     ]
     const metrics = computePeriodMetrics(withMovement, november)
-    expect(metrics.mrrNuevo).toBe(100)
+    expect(metrics.mrrAltas).toBe(100)
     expect(metrics.mrrGanado).toBe(200)
     expect(metrics.mrrPerdido).toBe(100)
     expect(metrics.mrrNeto).toBe(100)
@@ -61,14 +63,15 @@ describe('Aurelia metrics', () => {
       client({ id: 'g', status: 'active', startedAt: '2026-08-01T00:00:00Z', activatedAt: '2026-11-12T00:00:00Z', mrr: 100 }),
     ]
     const metrics = computePeriodMetrics(withMovement, november)
-    expect(metrics.mrrNuevo).toBe(180)
+    expect(metrics.mrrAltas).toBe(180)
     expect(metrics.mrrGanado).toBe(280)
-    expect(metrics.mrrNuevo).toBeLessThanOrEqual(metrics.mrrGanado)
-    expect(metrics.activaciones).toBe(3)
-    expect(metrics.mrrConversiones).toBe(100)
-    // Altas de noviembre: b y h pagaron; d sigue en prueba.
-    expect(metrics.altas).toBe(3)
-    expect(metrics.altasPagas).toBe(2)
+    expect(metrics.mrrAltas).toBeLessThanOrEqual(metrics.mrrGanado)
+    // Altas: b y h (creadas y pagando en noviembre). Activación: g (creada en agosto).
+    expect(metrics.altas).toBe(2)
+    expect(metrics.activaciones).toBe(1)
+    expect(metrics.mrrActivaciones).toBe(100)
+    expect(metrics.mrrAltas + metrics.mrrActivaciones).toBe(metrics.mrrGanado)
+    expect(metrics.registrosSinPago).toBe(1)
     // Inicio: a y e (c se fue sin haber pagado). Final: a, b, e, g.
     expect(metrics.mrrInicio).toBe(150)
     expect(metrics.mrrFinal).toBe(350)
@@ -114,9 +117,10 @@ describe('Aurelia metrics', () => {
 
   it('lists the clients behind each KPI', () => {
     const ids = (key: Parameters<typeof selectKpiClients>[0]) => selectKpiClients(key, clients, november).map((row) => row.id)
-    expect(ids('altas')).toEqual(['b', 'd'])
+    expect(ids('altas')).toEqual(['b'])
     expect(ids('bajas')).toEqual(['c'])
-    expect(ids('netas')).toEqual(['b', 'd', 'c'])
+    // c se fue sin haber pagado: no resta en el neto de cuentas pagas.
+    expect(ids('netas')).toEqual(['b'])
     expect(ids('mrr')).toEqual(['a', 'b', 'e'])
     expect(ids('activos')).toEqual(['a', 'b'])
     expect(ids('trial')).toEqual(['d'])
@@ -129,9 +133,9 @@ describe('Aurelia metrics', () => {
       client({ id: 'i2', status: 'trial', startedAt: '2026-11-07T00:00:00Z', name: 'Prueba', email: 'ops@madketing.io' }),
       client({ id: 'i3', status: 'active', startedAt: '2026-11-08T00:00:00Z', name: 'Equipo MDK', mrr: 100 }),
     ]
-    expect(computePeriodMetrics(withInternal, november).altas).toBe(2)
-    expect(selectKpiClients('altas', withInternal, november).map((row) => row.id)).toEqual(['b', 'd'])
-    expect(computeMonthlySeries(withInternal, 1, new Date('2026-11-19T12:00:00Z'))[0].altas).toBe(2)
+    expect(computePeriodMetrics(withInternal, november).altas).toBe(1)
+    expect(selectKpiClients('altas', withInternal, november).map((row) => row.id)).toEqual(['b'])
+    expect(computeMonthlySeries(withInternal, 1, new Date('2026-11-19T12:00:00Z'))[0].altas).toBe(1)
   })
 
   it('detects internal accounts by name or email only on whole words', () => {
@@ -172,15 +176,16 @@ describe('Aurelia metrics', () => {
       client({ id: 'mirs', name: 'Turismo Mirs', status: 'active', startedAt: '2026-04-23T00:00:00Z', activatedAt: '2026-11-19T12:00:00Z', mrr: 100 }),
     ]
     const metrics = computePeriodMetrics(withActivation, november)
-    expect(metrics.altas).toBe(2)
-    // mirs se activó en noviembre; b es alta de noviembre que paga sin activación estimada (cuenta desde su alta).
-    expect(metrics.activaciones).toBe(2)
-    expect(selectKpiClients('activaciones', withActivation, november).map((row) => row.id)).toEqual(['mirs', 'b'])
+    // b se creó y pagó en noviembre (alta); mirs se creó en abril y pagó en noviembre (activación).
+    expect(metrics.altas).toBe(1)
+    expect(metrics.activaciones).toBe(1)
+    expect(selectKpiClients('activaciones', withActivation, november).map((row) => row.id)).toEqual(['mirs'])
+    expect(selectKpiClients('altas', withActivation, november).map((row) => row.id)).toEqual(['b'])
   })
 
   it('builds a monthly series ending in the current month', () => {
     const series = computeMonthlySeries(clients, 3, new Date('2026-11-19T12:00:00Z'))
     expect(series).toHaveLength(3)
-    expect(series[2]).toMatchObject({ key: '2026-11', altas: 2, bajas: 1, activos: 3 })
+    expect(series[2]).toMatchObject({ key: '2026-11', altas: 1, bajas: 1, activos: 3 })
   })
 })
