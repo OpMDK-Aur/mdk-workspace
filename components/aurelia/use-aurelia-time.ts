@@ -46,7 +46,7 @@ export function useAureliaTime() {
     data,
     isLoading,
     pending,
-    start: async (clientId: string, clientName: string, descripcion?: string) => {
+    start: async (clientId: string, clientName: string, descripcion?: string, tipoTarea?: string | null) => {
       // Un solo timer a la vez entre MDK y Aurelia, para no contar el mismo tiempo dos veces.
       const mdkTimer = useTimerStore.getState()
       if (mdkTimer.isRunning) {
@@ -58,15 +58,15 @@ export function useAureliaTime() {
           return false
         }
       }
-      return perform(() => startAureliaTimer({ clientId, clientName, descripcion }), `Midiendo tiempo en ${clientName}`)
+      return perform(() => startAureliaTimer({ clientId, clientName, descripcion, tipoTarea }), `Midiendo tiempo en ${clientName}`)
     },
     stop: () => perform(() => stopAureliaTimer(), 'Tiempo registrado'),
-    updateRunning: async (input: { clientId?: string; clientName?: string; descripcion?: string }) => {
+    updateRunning: async (input: { clientId?: string; clientName?: string; descripcion?: string; tipoTarea?: string | null }) => {
       const result = await updateAureliaRunning(input)
       if (result.error) toast.error(result.error)
       await mutate()
     },
-    addManual: (input: { clientId: string; clientName: string; fecha: string; minutes: number; descripcion?: string }) => perform(() => addAureliaTimeEntry(input), 'Horas cargadas'),
+    addManual: (input: { clientId: string; clientName: string; fecha: string; minutes: number; descripcion?: string; tipoTarea?: string | null }) => perform(() => addAureliaTimeEntry(input), 'Horas cargadas'),
     remove: (entryId: string) => perform(() => deleteAureliaTimeEntry(entryId), 'Entrada eliminada'),
   }
 }

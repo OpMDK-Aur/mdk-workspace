@@ -1,9 +1,13 @@
 'use client'
 
-import { useMemo } from 'react'
-import { ClipboardList, ListPlus, MessageSquareText, SquareKanban } from 'lucide-react'
+import { useMemo, useState, useTransition } from 'react'
+import { CalendarDays, ClipboardList, ListPlus, Loader2, Send, SquareKanban } from 'lucide-react'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { addOnboardingObservation } from '@/app/actions/aurelia-followup'
 import { formatDate } from '@/lib/aurelia/metrics'
 import { DEV_STAGES, type DevTask, type OnboardingFollowup, type OnboardingObservation } from '@/lib/aurelia/followup-shared'
 import type { ClientActions } from './use-client-actions'
@@ -14,25 +18,79 @@ type Item =
 
 const stageLabel = (etapa: DevTask['etapa']) => DEV_STAGES.find((stage) => stage.id === etapa)?.label ?? etapa
 
-function FollowupFacts({ followup }: { followup: OnboardingFollowup | undefined }) {
-  const surveys = (followup?.encuestas ?? []).filter((survey) => survey.fecha || survey.nota !== null)
+function FollowupFacts({ followup, onEdit }: { followup: OnboardingFollowup | undefined; onEdit: (() => void) | null }) {
   return (
-    <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-4">
-      <div className="flex flex-col gap-0.5">
-        <dt className="text-xs text-muted-foreground">Primera reunión</dt>
-        <dd className="text-sm font-medium tabular-nums">{formatDate(followup?.primeraReunion ?? null)}</dd>
+    <div className="flex items-end justify-between gap-3 rounded-lg border p-3">
+      <dl className="flex flex-wrap gap-x-6 gap-y-2">
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-xs text-muted-foreground">Primera reunión</dt>
+          <dd className="text-sm font-medium tabular-nums">{formatDate(followup?.primeraReunion ?? null)}</dd>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-xs text-muted-foreground">Cierre de onboarding</dt>
+          <dd className="text-sm font-medium tabular-nums">{formatDate(followup?.cierreOnboarding ?? null)}</dd>
+        </div>
+      </dl>
+      <Button variant="ghost" size="sm" onClick={() => onEdit?.()} disabled={!onEdit}>
+        <CalendarDays className="size-4" aria-hidden="true" />
+        Editar fechas
+      </Button>
+    </div>
+  )
+}
+
+/** Caja para comentar directo desde la ficha, como en la tarjeta de clientes de MDK. */
+function CommentComposer({ client, onSaved, disabled }: { client: { id: string; name: string }; onSaved: () => Promise<unknown>; disabled: boolean }) {
+  const [text, setText] = useState('')
+  const [pending, startTransition] = useTransition()
+
+  const submit = () => {
+    if (!text.trim() || pending) return
+    startTransition(async () => {
+      const result = await addOnboardingObservation({ clientId: client.id, clientName: client.name, fecha: null, comentario: text })
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+      setText('')
+      await onSaved()
+    })
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-lg border bg-card p-3 focus-within:ring-2 focus-within:ring-ring/40"
+      onSubmit={(event) => {
+        event.preventDefault()
+        submit()
+      }}
+    >
+      <Label htmlFor={`comentario-${client.id}`} className="sr-only">Nuevo comentario</Label>
+      <Textarea
+        id={`comentario-${client.id}`}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            submit()
+          }
+        }}
+        placeholder="Escribí un comentario sobre el cliente..."
+        maxLength={4000}
+        rows={3}
+        disabled={disabled}
+        className="min-h-20 resize-y border-0 p-0 shadow-none focus-visible:ring-0"
+      />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">Ctrl + Enter para enviar</span>
+        <Button type="submit" size="sm" disabled={disabled || pending || !text.trim()}>
+          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
+          Comentar
+        </Button>
       </div>
-      <div className="flex flex-col gap-0.5">
-        <dt className="text-xs text-muted-foreground">Cierre de onboarding</dt>
-        <dd className="text-sm font-medium tabular-nums">{formatDate(followup?.cierreOnboarding ?? null)}</dd>
-      </div>
-      <div className="col-span-2 flex flex-col gap-0.5">
-        <dt className="text-xs text-muted-foreground">Encuestas NPS</dt>
-        <dd className="text-sm font-medium tabular-nums">
-          {surveys.length === 0 ? '—' : surveys.map((survey) => `${survey.nota ?? '—'}/5 (${formatDate(survey.fecha)})`).join(' · ')}
-        </dd>
-      </div>
-    </dl>
+    </form>
   )
 }
 
@@ -51,26 +109,22 @@ export function ClientProfileFollowup({ client, actions }: { client: { id: strin
   const unavailable = [followup.data, dev.data].filter((data): data is { available: false; message: string } => Boolean(data && !data.available))
 
   return (
-    <div className="flex flex-col gap-5">
+    <section className="flex flex-col gap-4" aria-labelledby={`seguimiento-${client.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">Comentarios y tareas del cliente, del más reciente al más viejo.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => actions.openFollowup?.(client)} disabled={!actions.openFollowup}>
-            <MessageSquareText className="size-4" aria-hidden="true" />
-            Comentar o editar seguimiento
-          </Button>
-          <Button onClick={() => actions.newTask?.(client)} disabled={!actions.newTask}>
-            <ListPlus className="size-4" aria-hidden="true" />
-            Nueva tarea
-          </Button>
-        </div>
+        <h2 id={`seguimiento-${client.id}`} className="text-base font-semibold">Comentarios y tareas</h2>
+        <Button variant="outline" size="sm" onClick={() => actions.newTask?.(client)} disabled={!actions.newTask}>
+          <ListPlus className="size-4" aria-hidden="true" />
+          Nueva tarea
+        </Button>
       </div>
+
+      <CommentComposer client={client} onSaved={() => followup.mutate()} disabled={!followupReady} />
 
       {unavailable.map((data) => (
         <p key={data.message} className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{data.message}</p>
       ))}
 
-      {followupReady && <FollowupFacts followup={actions.followupByClient.get(client.id)} />}
+      {followupReady && <FollowupFacts followup={actions.followupByClient.get(client.id)} onEdit={actions.openFollowup ? () => actions.openFollowup?.(client) : null} />}
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Cargando seguimiento…</p>
@@ -119,6 +173,6 @@ export function ClientProfileFollowup({ client, actions }: { client: { id: strin
           )}
         </ol>
       )}
-    </div>
+    </section>
   )
 }

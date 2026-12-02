@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Play, Square } from 'lucide-react'
+import { ArrowLeft, Construction, Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -21,6 +21,21 @@ import { ClientProfileFollowup } from './client-profile-followup'
 import { ClientProfileSummary } from './client-profile-summary'
 import { useMessageAnalysis } from './message-analysis'
 import { useClientActions } from './use-client-actions'
+
+function UnderConstruction({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center">
+      <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+        <Construction className="size-5" />
+      </span>
+      <div className="flex flex-col gap-1">
+        <p className="font-semibold text-foreground">{title}</p>
+        <Badge variant="secondary" className="self-center">En construcción</Badge>
+      </div>
+      <p className="max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">{description}</p>
+    </div>
+  )
+}
 
 type Props = {
   client: AureliaClient
@@ -107,35 +122,38 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
         </div>
       </header>
 
-      <Tabs defaultValue="resumen" className="gap-5">
-        <TabsList>
-          <TabsTrigger value="resumen">Resumen</TabsTrigger>
-          <TabsTrigger value="seguimiento">
-            Seguimiento
-            {commentCount + taskCount > 0 && <span className="text-muted-foreground tabular-nums">{commentCount + taskCount}</span>}
-          </TabsTrigger>
-          <TabsTrigger value="tiempo">Tiempo</TabsTrigger>
-          <TabsTrigger value="suscripcion">Suscripción</TabsTrigger>
-        </TabsList>
-        <TabsContent value="resumen">
-          <ClientProfileSummary
-            row={row}
-            stages={stages}
-            configLoaded={Boolean(configReady)}
-            analysis={analysis}
-            onCreateTask={actions.newTask ? (titulo, descripcion) => actions.newTask?.(target, { titulo, descripcion }) : null}
-          />
-        </TabsContent>
-        <TabsContent value="seguimiento">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <Tabs defaultValue="resumen" className="min-w-0 gap-5">
+          <TabsList className="h-auto flex-wrap">
+            <TabsTrigger value="resumen">Resumen</TabsTrigger>
+            <TabsTrigger value="tiempo">Tiempo</TabsTrigger>
+            <TabsTrigger value="suscripcion">Suscripción</TabsTrigger>
+            <TabsTrigger value="encuestas">Encuestas de satisfacción</TabsTrigger>
+          </TabsList>
+          <TabsContent value="resumen">
+            <ClientProfileSummary
+              row={row}
+              stages={stages}
+              configLoaded={Boolean(configReady)}
+              analysis={analysis}
+              onCreateTask={actions.newTask ? (titulo, descripcion) => actions.newTask?.(target, { titulo, descripcion }) : null}
+            />
+          </TabsContent>
+          <TabsContent value="tiempo" className="max-w-3xl">
+            <AureliaClientTime client={client} time={actions.time} />
+          </TabsContent>
+          <TabsContent value="suscripcion" className="max-w-3xl">
+            <AureliaClientSubscription client={client} currency={currency} />
+          </TabsContent>
+          <TabsContent value="encuestas" className="max-w-3xl">
+            <UnderConstruction title="Encuestas de satisfacción" description="Acá vas a ver y cargar las encuestas NPS del cliente. Las notas que ya estaban cargadas se conservan." />
+          </TabsContent>
+        </Tabs>
+
+        <aside className="xl:sticky xl:top-28" aria-label={`Comentarios de ${client.name}${commentCount + taskCount > 0 ? ` (${commentCount + taskCount})` : ''}`}>
           <ClientProfileFollowup client={target} actions={actions} />
-        </TabsContent>
-        <TabsContent value="tiempo" className="max-w-3xl">
-          <AureliaClientTime client={client} time={actions.time} />
-        </TabsContent>
-        <TabsContent value="suscripcion" className="max-w-3xl">
-          <AureliaClientSubscription client={client} currency={currency} />
-        </TabsContent>
-      </Tabs>
+        </aside>
+      </div>
 
       {actions.dialogs}
     </div>
