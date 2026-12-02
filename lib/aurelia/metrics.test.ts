@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeMonthlySeries, computePeriodMetrics, computePlanBreakdown, computeSnapshot, isInternalAccount, previousRange, resolveCustomRange, resolvePeriod, selectKpiClients, type AureliaClient } from './metrics'
+import { computeMonthlySeries, computePeriodMetrics, computePlanBreakdown, computeSnapshot, isInternalAccount, newPayingClients, previousRange, resolveCustomRange, resolvePeriod, selectKpiClients, type AureliaClient } from './metrics'
 
 const base: Omit<AureliaClient, 'id' | 'status' | 'startedAt' | 'churnedAt' | 'mrr'> = {
   name: 'Cliente', email: null, phone: null, rawStatus: null, planSlug: 'pro', planName: 'Pro',
@@ -75,6 +75,15 @@ describe('Aurelia metrics', () => {
     // Inicio: a y e (c se fue sin haber pagado). Final: a, b, e, g.
     expect(metrics.mrrInicio).toBe(150)
     expect(metrics.mrrFinal).toBe(350)
+  })
+
+  it('lists new clients as altas and activaciones together', () => {
+    const withMovement = [
+      ...clients,
+      client({ id: 'g', status: 'active', startedAt: '2026-08-01T00:00:00Z', activatedAt: '2026-11-12T00:00:00Z', mrr: 100 }),
+    ]
+    expect(newPayingClients(withMovement, november).map((row) => [row.client.id, row.kind])).toEqual([['g', 'activacion'], ['b', 'alta']])
+    expect(selectKpiClients('nuevos', withMovement, november).map((row) => row.id)).toEqual(['g', 'b'])
   })
 
   it('closes start + gained − lost = end MRR', () => {

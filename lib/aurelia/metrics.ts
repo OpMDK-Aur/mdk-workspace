@@ -275,9 +275,10 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   }
 }
 
-export type KpiKey = 'mrr' | 'mrr_periodo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa'
+export type KpiKey = 'nuevos' | 'mrr' | 'mrr_periodo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa'
 
 export const KPI_DETAIL: Record<KpiKey, { title: string; description: string }> = {
+  nuevos: { title: 'Clientes nuevos', description: 'Cuentas que empezaron a pagar en el período: altas (creadas en el período) y activaciones (creadas antes).' },
   mrr: { title: 'Clientes que suman MRR', description: 'Suscripciones activas o con pago pendiente, ordenadas por MRR.' },
   mrr_periodo: { title: 'Cuentas que pagaron', description: 'Cuentas que pagaron en algún momento del período, incluidas las que se dieron de baja durante el período.' },
   altas: { title: 'Altas del período', description: 'Cuentas creadas en el período que empezaron a pagar en el período (sin cuentas internas de Aurelia y MDK).' },
@@ -293,6 +294,16 @@ export const KPI_DETAIL: Record<KpiKey, { title: string; description: string }> 
   arpa: { title: 'Movimiento de MRR', description: 'Altas y activaciones (MRR ganado) y bajas de clientes que pagaban (MRR perdido) en el período.' },
 }
 
+export type NewPayingClient = { client: AureliaClient; kind: 'alta' | 'activacion'; paidFrom: string | null }
+
+/** Cuentas que empezaron a pagar en el período, sean altas o activaciones; las más recientes primero. */
+export function newPayingClients(clients: AureliaClient[], range: DateRange): NewPayingClient[] {
+  return clients
+    .filter((client) => startedPaying(client, range))
+    .map((client) => ({ client, kind: isRegistro(client, range) ? 'alta' as const : 'activacion' as const, paidFrom: paidFrom(client) }))
+    .sort((a, b) => (b.paidFrom ?? '').localeCompare(a.paidFrom ?? ''))
+}
+
 /** Clientes detrás de cada indicador, para el detalle al hacer clic. */
 export function selectKpiClients(key: KpiKey, clients: AureliaClient[], range: DateRange): AureliaClient[] {
   const byPaidFrom = (a: AureliaClient, b: AureliaClient) => (paidFrom(b) ?? '').localeCompare(paidFrom(a) ?? '')
@@ -304,6 +315,7 @@ export function selectKpiClients(key: KpiKey, clients: AureliaClient[], range: D
   // Una cuenta que empezó a pagar y se fue en el mismo período aparece una sola vez.
   const unique = (list: AureliaClient[]) => [...new Set(list)]
   switch (key) {
+    case 'nuevos': return newPayingClients(clients, range).map((row) => row.client)
     case 'mrr': return paying()
     case 'mrr_periodo': return clients.filter((client) => isPayingDuring(client, range)).sort((a, b) => planPrice(b) - planPrice(a))
     case 'arpa':

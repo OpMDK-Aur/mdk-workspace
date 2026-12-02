@@ -8,6 +8,7 @@ import { formatMoney, type KpiKey, type PeriodMetrics, type SnapshotMetrics } fr
 type Trend = { delta: number; goodWhenUp: boolean; format: (value: number) => string }
 
 const KPI_INFO: Record<KpiKey, string> = {
+  nuevos: 'Cuentas que empezaron a pagar en el período, sean altas o activaciones.',
   mrr: 'Ingreso mensual recurrente de hoy: suma lo que pagan por mes las suscripciones activas y las que tienen un pago pendiente.',
   mrr_periodo: 'MRR de las cuentas que pagaron en algún momento del período elegido: ya pagaban antes de que termine y no se habían dado de baja cuando empezó. Incluye las que se fueron durante el período. Se calcula con el valor mensual de su plan actual.',
   altas: 'Cuentas creadas en el período que además empezaron a pagar en el período. Una cuenta nueva que sigue en prueba todavía no es alta: lo será cuando pague (si paga en un período posterior, cuenta como activación). No incluye las cuentas internas de Aurelia y MDK.',
