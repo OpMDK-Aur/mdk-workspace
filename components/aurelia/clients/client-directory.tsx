@@ -7,10 +7,11 @@ import type { AureliaDataset } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
 import { emptyClientActivity, emptyClientConfig, type ControllerConfigData } from '@/lib/aurelia/controller-shared'
 import { DEFAULT_FILTERS, QUICK_VIEWS, buildDirectoryRows, matchesFilters, sortRows, type DirectoryFilters, type QuickView } from '@/lib/aurelia/client-directory'
-import { ControllerSourcesNotice } from '../controller/controller-sources-notice'
+import { ControllerSourceErrors } from '../controller/controller-sources-notice'
 import { ClientDirectoryFilters } from './client-directory-filters'
 import { ClientDirectoryTable } from './client-directory-table'
-import { MaterialSymbolsStylesheet, SignalLegend } from './client-signals'
+import { MaterialSymbolsStylesheet } from './client-signals'
+import { DirectoryHelp } from './directory-help'
 import { MessageAnalysisControl, useMessageAnalysis } from './message-analysis'
 import type { ClientActions } from './use-client-actions'
 
@@ -74,7 +75,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
             </button>
           ))}
         </div>
-        <MessageAnalysisControl analysis={analysis} />
+        <MessageAnalysisControl analysis={analysis} compact />
       </div>
 
       <ClientDirectoryFilters filters={filters} onChange={setFilters} stages={stages} currency={dataset.currency} open={moreOpen} onOpenChange={setMoreOpen} />
@@ -87,7 +88,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         </p>
       )}
       {loading?.config ? null : configReady ? (
-        <ControllerSourcesNotice config={configReady} activity={analysis.activity} analyzing={analysis.analyzing} />
+        <ControllerSourceErrors config={configReady} activity={analysis.activity} />
       ) : (
         <p className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
@@ -96,7 +97,12 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
       )}
       {!onboarding.available && !loading?.onboarding && <p className="text-xs text-muted-foreground">Onboarding no disponible: {onboarding.message}</p>}
 
-      <SignalLegend />
+      <div className="-mb-2 flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          <span className="font-medium tabular-nums text-foreground">{visible.length}</span> de {rows.length} clientes
+        </p>
+        <DirectoryHelp config={configReady} activity={analysis.activity} analyzing={analysis.analyzing} />
+      </div>
 
       <ClientDirectoryTable
         rows={visible}
@@ -111,9 +117,6 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
           onComment: actions.openFollowup ? (row) => actions.openFollowup?.({ id: row.client.id, name: row.client.name }) : null,
         }}
       />
-      <p className="text-xs text-muted-foreground">
-        {visible.length} de {rows.length} clientes
-      </p>
     </div>
   )
 }
