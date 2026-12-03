@@ -6,6 +6,8 @@ import { AURELIA_SUPABASE_PAUSED, PAUSED_MESSAGE } from '@/lib/aurelia/supabase-
 import { DEV_COMMENTS_TABLE, DEV_TASKS_TABLE, FOLLOWUP_TABLE, OBSERVATIONS_TABLE } from '@/lib/aurelia/followup'
 import { COMMENTS_MIGRATION_MESSAGE, MIGRATION_MESSAGE, SURVEY_COUNT, isMissingColumn, isDevCategory, isDevStage, isMissingTable, parseDateOnly, parseScore, type DevCategory, type DevStage, type Survey } from '@/lib/aurelia/followup-shared'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
+import { MAX_COMMENT_CHARS } from '@/lib/aurelia/comment-format'
+import { notifyMentions } from '@/lib/aurelia/comment-notify'
 
 type Result = { error: string | null }
 
@@ -84,16 +86,40 @@ export async function addOnboardingObservation(input: { clientId: string; client
   return run(async () => {
     const viewer = await requireViewer()
     const clientId = validateClientId(input.clientId, true)
-    const comentario = cleanText(input.comentario, 4000)
-    if (!comentario) throw new Error('Escribí la observación.')
-    const { error } = await createAdminClient().from(OBSERVATIONS_TABLE).insert({
-      aurelia_client_id: clientId,
-      aurelia_client_name: cleanText(input.clientName, 200),
-      fecha: parseDateOnly(input.fecha) ?? todayInArgentina(),
-      comentario,
-      autor_id: viewer.userId,
-    })
+    const comentario = cleanText(input.comentario, MAX_COMMENT_CHARS)
+    if (!comentario) throw new Error('Escribí el comentario.')
+    const clientName = cleanText(input.clientName, 200)
+    const { data, error } = await createAdminClient()
+      .from(OBSERVATIONS_TABLE)
+      .insert({
+        aurelia_client_id: clientId,
+        aurelia_client_name: clientName,
+        fecha: parseDateOnly(input.fecha) ?? todayInArgentina(),
+        comentario,
+        autor_id: viewer.userId,
+      })
+      .select('id')
+      .single()
     check(error)
+    if (data?.id) await notifyMentions({ observationId: String(data.id), authorId: viewer.userId, clientName, text: comentario })
+  })
+}
+
+/** Solo quien escribió el comentario puede editarlo. */
+export async function updateOnboardingObservation(id: string, comentario: string): Promise<Result> {
+  return run(async () => {
+    const viewer = await requireViewer()
+    if (!UUID.test(String(id))) throw new Error('Comentario inválido.')
+    const text = cleanText(comentario, MAX_COMMENT_CHARS)
+    if (!text) throw new Error('El comentario no puede quedar vacío.')
+    const admin = createAdminClient()
+    const { data: current, error: readError } = await admin.from(OBSERVATIONS_TABLE).select('autor_id,comentario,aurelia_client_name').eq('id', id).maybeSingle()
+    check(readError)
+    if (!current) throw new Error('El comentario ya no existe.')
+    if (current.autor_id !== viewer.userId) throw new Error('Solo quien escribió el comentario puede editarlo.')
+    const { error } = await admin.from(OBSERVATIONS_TABLE).update({ comentario: text }).eq('id', id).eq('autor_id', viewer.userId)
+    check(error)
+    await notifyMentions({ observationId: id, authorId: viewer.userId, clientName: current.aurelia_client_name as string | null, text, previous: String(current.comentario ?? '') })
   })
 }
 

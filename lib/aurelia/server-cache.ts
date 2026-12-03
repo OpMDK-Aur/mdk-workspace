@@ -34,6 +34,11 @@ export function cachedLoad<T>(key: string, load: () => Promise<T>, { ttlMs = CRM
   return promise
 }
 
+/** Descarta una lectura en caché de esta instancia (por ejemplo, después de escribir en el CRM). */
+export function forgetCached(key: string) {
+  store.delete(key)
+}
+
 /** Mide una lectura puntual y deja en el log su duración y cuántas filas trajo. */
 export async function timed<T>(label: string, run: () => Promise<T>, rows: (value: T) => number): Promise<T> {
   const started = performance.now()
