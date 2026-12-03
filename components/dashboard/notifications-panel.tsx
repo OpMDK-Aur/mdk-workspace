@@ -255,6 +255,13 @@ export function NotificationsPanel({ onClose }: NotificationsPanelProps) {
   if (notif.referencia_tipo === 'comentario_cliente' && notif.cliente_id) {
   onClose()
   router.push(`/dashboard/clients/${notif.cliente_id}`)
+  return
+  }
+
+  // Mention on an Aurelia client comment: the redirect page resolves the client
+  if (notif.referencia_tipo === 'comentario_aurelia' && notif.referencia_id) {
+  onClose()
+  router.push(`/dashboard/aurelia/comentario/${notif.referencia_id}`)
   }
   }
 

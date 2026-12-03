@@ -64,6 +64,7 @@ const toObservation = (row: Row): OnboardingObservation => ({
   clientName: str(row.aurelia_client_name),
   fecha: String(row.fecha),
   comentario: String(row.comentario ?? ''),
+  autorId: str(row.autor_id),
   autorName: personName(row.autor as Person),
   createdAt: String(row.created_at),
 })
@@ -72,7 +73,7 @@ export async function getAureliaFollowupData(): Promise<AureliaFollowupData> {
   if (AURELIA_SUPABASE_PAUSED) return pausedData
   const [followups, observations] = await Promise.all([
     fetchAll(FOLLOWUP_TABLE, '*', { column: 'aurelia_client_id', ascending: true }, 'aurelia_client_id'),
-    fetchAll(OBSERVATIONS_TABLE, 'id,aurelia_client_id,aurelia_client_name,fecha,comentario,created_at,autor:colaboradores!autor_id(nombre,apellido)', { column: 'fecha', ascending: false }),
+    fetchAll(OBSERVATIONS_TABLE, 'id,aurelia_client_id,aurelia_client_name,fecha,comentario,created_at,autor_id,autor:colaboradores!autor_id(nombre,apellido)', { column: 'fecha', ascending: false }),
   ])
   const error = followups.error ?? observations.error
   if (error) return { available: false, message: isMissingTable(error) ? MIGRATION_MESSAGE : `No se pudo cargar el seguimiento: ${error.message}` }
@@ -102,7 +103,7 @@ const toDevTask = (row: Row): DevTask => ({
   updatedAt: String(row.updated_at),
 })
 
-async function getTeam(): Promise<TeamMember[]> {
+export async function getTeam(): Promise<TeamMember[]> {
   const { data, error } = await createAdminClient().from('colaboradores').select('*').limit(500)
   if (error) throw new Error(error.message)
   return ((data ?? []) as Row[])

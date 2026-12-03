@@ -11,9 +11,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { addOnboardingObservation, deleteOnboardingObservation, saveOnboardingFollowup } from '@/app/actions/aurelia-followup'
-import { NPS_MAX, NPS_MIN, emptyFollowup, formatDay, type OnboardingFollowup, type OnboardingObservation, type Survey } from '@/lib/aurelia/followup-shared'
+import { emptyFollowup, formatDay, type OnboardingFollowup, type OnboardingObservation } from '@/lib/aurelia/followup-shared'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
-import { NpsScoreBadge } from './nps-score-badge'
+import { CommentBody } from '@/components/aurelia/comments/comment-body'
 
 export type FollowupTarget = { id: string; name: string }
 
@@ -35,7 +35,7 @@ export function AureliaOnboardingSheet({ target, followup, observations, onClose
           <>
             <SheetHeader className="border-b">
               <SheetTitle>{target.name}</SheetTitle>
-              <SheetDescription>Seguimiento de onboarding, encuestas NPS y observaciones.</SheetDescription>
+              <SheetDescription>Seguimiento de onboarding y observaciones.</SheetDescription>
               <Button type="button" variant="outline" size="sm" className="mt-2 gap-1.5 self-start" disabled={!canCreateTask} onClick={() => onCreateTask()}>
                 <ListPlus className="size-3.5" aria-hidden="true" />
                 Crear tarea de desarrollo
@@ -55,16 +55,13 @@ export function AureliaOnboardingSheet({ target, followup, observations, onClose
 function FollowupForm({ target, followup, onChanged }: { target: FollowupTarget; followup: OnboardingFollowup; onChanged: () => Promise<unknown> }) {
   const [primeraReunion, setPrimeraReunion] = useState(followup.primeraReunion ?? '')
   const [cierre, setCierre] = useState(followup.cierreOnboarding ?? '')
-  const [surveys, setSurveys] = useState(() => followup.encuestas.map((survey) => ({ fecha: survey.fecha ?? '', nota: survey.nota === null ? '' : String(survey.nota) })))
   const [saving, startSaving] = useTransition()
-
-  const updateSurvey = (index: number, patch: Partial<(typeof surveys)[number]>) => setSurveys((current) => current.map((survey, position) => (position === index ? { ...survey, ...patch } : survey)))
 
   const save = (event: React.FormEvent) => {
     event.preventDefault()
     startSaving(async () => {
-      const encuestas: Survey[] = surveys.map((survey) => ({ fecha: survey.fecha || null, nota: survey.nota === '' ? null : Number(survey.nota) }))
-      const result = await saveOnboardingFollowup({ clientId: target.id, clientName: target.name, primeraReunion: primeraReunion || null, cierreOnboarding: cierre || null, encuestas })
+      // Las encuestas se van a cargar en su propia pestaña; acá se guardan tal como estaban.
+      const result = await saveOnboardingFollowup({ clientId: target.id, clientName: target.name, primeraReunion: primeraReunion || null, cierreOnboarding: cierre || null, encuestas: followup.encuestas })
       if (result.error) {
         toast.error(result.error)
         return
@@ -87,19 +84,6 @@ function FollowupForm({ target, followup, onChanged }: { target: FollowupTarget;
         </div>
       </div>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Encuestas NPS</legend>
-        <div className="grid grid-cols-[auto_1fr_6rem_auto] items-center gap-x-3 gap-y-2">
-          <span className="sr-only">Encuesta</span>
-          <span className="text-xs text-muted-foreground">Fecha</span>
-          <span className="text-xs text-muted-foreground">Nota (1 a 5)</span>
-          <span className="sr-only">Categoría</span>
-          {surveys.map((survey, index) => (
-            <SurveyRow key={index} index={index} fecha={survey.fecha} nota={survey.nota} onChange={(patch) => updateSurvey(index, patch)} />
-          ))}
-        </div>
-      </fieldset>
-
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">{followup.updatedAt ? `Última edición ${formatDay(followup.updatedAt)}` : 'Sin datos cargados todavía.'}</p>
         <Button type="submit" disabled={saving}>
@@ -108,31 +92,6 @@ function FollowupForm({ target, followup, onChanged }: { target: FollowupTarget;
         </Button>
       </div>
     </form>
-  )
-}
-
-const ORDINALS = ['Primera', 'Segunda', 'Tercera', 'Cuarta']
-
-function SurveyRow({ index, fecha, nota, onChange }: { index: number; fecha: string; nota: string; onChange: (patch: { fecha?: string; nota?: string }) => void }) {
-  const parsed = nota === '' ? null : Number(nota)
-  const valid = parsed === null || (Number.isInteger(parsed) && parsed >= NPS_MIN && parsed <= NPS_MAX)
-  return (
-    <>
-      <span className="whitespace-nowrap text-sm">{ORDINALS[index] ?? `Encuesta ${index + 1}`}</span>
-      <Input type="date" value={fecha} onChange={(event) => onChange({ fecha: event.target.value })} aria-label={`Fecha de la ${ORDINALS[index]?.toLowerCase()} encuesta`} />
-      <Input
-        type="number"
-        inputMode="numeric"
-        min={NPS_MIN}
-        max={NPS_MAX}
-        step={1}
-        value={nota}
-        onChange={(event) => onChange({ nota: event.target.value })}
-        aria-label={`Nota de la ${ORDINALS[index]?.toLowerCase()} encuesta`}
-        aria-invalid={!valid}
-      />
-      <NpsScoreBadge nota={valid ? parsed : null} />
-    </>
   )
 }
 
@@ -206,7 +165,7 @@ function ObservationsSection({ target, observations, onChanged, canCreateTask, o
                 </Button>
                 </div>
               </div>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-pretty">{observation.comentario}</p>
+              <CommentBody text={observation.comentario} />
             </li>
           ))}
         </ol>

@@ -76,7 +76,7 @@ export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCr
           </div>
         </CardHeader>
         <CardContent>
-          <OnboardingStepper onboarding={onboarding} stages={stages} />
+          <OnboardingStepper onboarding={onboarding} stages={stages} editable />
         </CardContent>
       </Card>
 

@@ -17,6 +17,7 @@ export type OnboardingObservation = {
   clientName: string | null
   fecha: string
   comentario: string
+  autorId: string | null
   autorName: string | null
   createdAt: string
 }
