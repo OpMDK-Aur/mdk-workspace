@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireAureliaViewer } from '@/lib/aurelia/route-viewer'
-import { deleteAureliaTranscript, getTranscriptContent } from '@/lib/aurelia/transcripts'
+import { discardAureliaTranscript, getTranscriptContent } from '@/lib/aurelia/transcripts'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +29,7 @@ export async function DELETE(_request: Request, { params }: Context) {
   const { id } = await params
   if (!isUuid(id)) return NextResponse.json({ error: 'Minuta inválida.' }, { status: 400 })
   try {
-    await deleteAureliaTranscript(id)
+    await discardAureliaTranscript(id)
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'No se pudo desvincular.' }, { status: 500 })

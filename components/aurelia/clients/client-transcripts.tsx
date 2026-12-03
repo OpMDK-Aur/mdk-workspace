@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import useSWR, { useSWRConfig } from 'swr'
+import useSWR from 'swr'
 import { ChevronDown, ExternalLink, FileText, Link2, Loader2, RefreshCw, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -21,8 +21,14 @@ const fetchJson = async <T,>(url: string): Promise<T> => {
   return body as T
 }
 
-const syncDrive = async (): Promise<AureliaTranscriptSync> => {
-  const response = await fetch('/api/aurelia/transcripts/sync', { method: 'POST' })
+const syncKey = (clientId: string) => `${SYNC_KEY}:${clientId}`
+
+const syncDrive = async (clientId: string): Promise<AureliaTranscriptSync> => {
+  const response = await fetch('/api/aurelia/transcripts/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientId }),
+  })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) return { status: 'unavailable', message: body.error ?? 'No se pudo sincronizar.' }
   return body as AureliaTranscriptSync
@@ -106,7 +112,7 @@ function UnmatchedList({ meetings, onLink, linking }: { meetings: UnmatchedMeeti
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-2 rounded-lg p-3 text-left text-sm text-muted-foreground hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {`${meetings.length} ${meetings.length === 1 ? 'reunión' : 'reuniones'} de tu Drive sin cliente asignado`}
+        {`${meetings.length} ${meetings.length === 1 ? 'documento con un nombre parecido' : 'documentos con nombres parecidos'} en tu Drive`}
         <ChevronDown className={cn('size-4 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </button>
       {open && (
@@ -135,9 +141,8 @@ function UnmatchedList({ meetings, onLink, linking }: { meetings: UnmatchedMeeti
 
 /** Minutas de las reuniones del cliente, traídas solas del Drive de cada colaborador. */
 export function ClientTranscripts({ client }: { client: { id: string; name: string } }) {
-  const { mutate: globalMutate } = useSWRConfig()
   const list = useSWR<AureliaTranscriptsData>(listKey(client.id), fetchJson, { revalidateOnFocus: false })
-  const sync = useSWR<AureliaTranscriptSync>(SYNC_KEY, syncDrive, { revalidateOnFocus: false, revalidateIfStale: false, dedupingInterval: SYNC_INTERVAL_MS })
+  const sync = useSWR<AureliaTranscriptSync>(syncKey(client.id), () => syncDrive(client.id), { revalidateOnFocus: false, revalidateIfStale: false, dedupingInterval: SYNC_INTERVAL_MS })
   const [linking, setLinking] = useState<string | null>(null)
   const [hiddenDocs, setHiddenDocs] = useState<Set<string>>(() => new Set())
 
@@ -150,7 +155,7 @@ export function ClientTranscripts({ client }: { client: { id: string; name: stri
   const unmatched = sync.data?.status === 'ok' ? sync.data.unmatched.filter((meeting) => !hiddenDocs.has(meeting.docId)) : []
 
   const refresh = async () => {
-    const result = await sync.mutate(syncDrive(), { revalidate: false })
+    const result = await sync.mutate(syncDrive(client.id), { revalidate: false })
     if (result?.status === 'ok') {
       await list.mutate()
       toast.success(result.created > 0 ? `${result.created} ${result.created === 1 ? 'minuta nueva' : 'minutas nuevas'}` : 'No hay minutas nuevas')
@@ -180,13 +185,12 @@ export function ClientTranscripts({ client }: { client: { id: string; name: stri
   const unlink = async (transcript: AureliaTranscript) => {
     const response = await fetch(`/api/aurelia/transcripts/${transcript.id}`, { method: 'DELETE' })
     if (!response.ok) {
-      toast.error('No se pudo desvincular.')
+      const body = await response.json().catch(() => ({}))
+      toast.error(body.error ?? 'No se pudo desvincular.')
       return
     }
     await list.mutate()
-    // Vuelve a ofrecerse para vincularla al cliente correcto.
-    await globalMutate(SYNC_KEY, syncDrive(), { revalidate: false })
-    toast.success('Minuta desvinculada')
+    toast.success('Minuta desvinculada. No se va a volver a cargar sola en este cliente.')
   }
 
   return (

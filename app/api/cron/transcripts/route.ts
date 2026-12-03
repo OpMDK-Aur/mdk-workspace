@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import { listUsersWithDocs, syncUserTranscripts } from '@/lib/transcripts/service'
 import { syncAureliaTranscripts } from '@/lib/aurelia/transcripts'
+import { getAureliaClientOptions } from '@/lib/aurelia/crm-clients'
 import { AURELIA_SUPABASE_PAUSED } from '@/lib/aurelia/supabase-pause'
 
 export const runtime = 'nodejs'
@@ -24,6 +25,9 @@ export async function GET(request: Request) {
   const users = await listUsersWithDocs(admin)
   const summary = { users: users.length, processed: 0, created: 0, unmatched: 0, aureliaCreated: 0, failed: 0 }
 
+  // Los clientes del CRM se cargan una sola vez por corrida, y solo si algún Drive tiene documentos nuevos.
+  let aureliaClients: ReturnType<typeof getAureliaClientOptions> | undefined
+
   for (const userId of users) {
     if (Date.now() - startedAt > TIME_BUDGET_MS) break
     try {
@@ -37,7 +41,7 @@ export async function GET(request: Request) {
     // Después de MDK, así las reuniones ya asignadas a un cliente de MDK no se cargan en Aurelia.
     if (!AURELIA_SUPABASE_PAUSED) {
       try {
-        const aurelia = await syncAureliaTranscripts(userId, { sinceDays: 2, admin })
+        const aurelia = await syncAureliaTranscripts(userId, { sinceDays: 2, admin, getClients: () => (aureliaClients ??= getAureliaClientOptions()) })
         if (aurelia.status === 'ok') summary.aureliaCreated += aurelia.created
       } catch (error) {
         summary.failed += 1
