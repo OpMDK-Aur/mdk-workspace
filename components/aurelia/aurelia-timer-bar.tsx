@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/input'
 import { SearchCombobox } from '@/components/time-tracking/search-combobox'
 import { useTimerStore } from '@/lib/time-tracking/timer-store'
 import { cn } from '@/lib/utils'
-import { entrySeconds, formatClock } from '@/lib/aurelia/time-shared'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { AURELIA_TASK_TYPE_GROUPS as TASK_TYPE_GROUPS, entrySeconds, formatClock } from '@/lib/aurelia/time-shared'
+import { AureliaTaskTypePrompt } from './task-type-prompt'
 import { useAureliaClientOptions, useAureliaTime, useNow } from './use-aurelia-time'
 
 /** Misma barra que el timer de MDK, pero sobre los clientes del CRM de Aurelia. */
@@ -21,6 +23,7 @@ export function AureliaTimerBar() {
 
   const [description, setDescription] = useState('')
   const [clientId, setClientId] = useState<string | null>(null)
+  const [taskType, setTaskType] = useState<string>('')
   const [showErrors, setShowErrors] = useState(false)
 
   const mdkRunning = useTimerStore((state) => state.isRunning)
@@ -31,6 +34,7 @@ export function AureliaTimerBar() {
     if (running) {
       setClientId(running.clientId)
       setDescription(running.descripcion ?? '')
+      setTaskType(running.tipoTarea ?? '')
     }
   }, [running?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -49,23 +53,31 @@ export function AureliaTimerBar() {
   const labelFor = (id: string | null) => options.find((option) => option.id === id)?.label ?? running?.clientName ?? 'Cliente'
   const missingDescription = !description.trim()
   const missingClient = !clientId
+  const missingTaskType = !taskType
   const tableMissing = time.data?.available === false
 
   const handleStart = async () => {
-    if (missingDescription || missingClient) {
+    const missing = [missingDescription && 'la descripción', missingClient && 'el cliente', missingTaskType && 'el tipo de tarea'].filter(Boolean) as string[]
+    if (missing.length > 0) {
       setShowErrors(true)
-      toast.error(missingClient && missingDescription ? 'Completá la descripción y el cliente' : missingClient ? 'Elegí un cliente de Aurelia' : 'Completá la descripción')
+      toast.error(`Completá ${missing.length > 1 ? `${missing.slice(0, -1).join(', ')} y ${missing.at(-1)}` : missing[0]}`)
       return
     }
     setShowErrors(false)
-    await time.start(clientId!, labelFor(clientId), description)
+    await time.start(clientId!, labelFor(clientId), description, taskType)
   }
 
   const handleStop = async () => {
     if (await time.stop()) {
       setDescription('')
       setClientId(null)
+      setTaskType('')
     }
+  }
+
+  const handleTaskTypeChange = (value: string) => {
+    setTaskType(value)
+    if (running && value !== (running.tipoTarea ?? '')) void time.updateRunning({ tipoTarea: value })
   }
 
   const handleClientChange = (id: string) => {
@@ -79,6 +91,7 @@ export function AureliaTimerBar() {
 
   return (
     <div className="sticky top-0 z-40 border-b border-border bg-card shadow-sm">
+      <AureliaTaskTypePrompt />
       <div className="flex items-center gap-2 border-b border-border/50 px-4 pb-1 pt-2">
         <Gem className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
         <span className="text-xs text-muted-foreground">Timer</span>
@@ -115,6 +128,24 @@ export function AureliaTimerBar() {
           className="w-[140px] shrink sm:w-[220px]"
           renderOption={(option) => <span className="truncate">{option.label}</span>}
         />
+
+        <Select value={taskType} onValueChange={handleTaskTypeChange} disabled={tableMissing}>
+          <SelectTrigger
+            className={cn('h-9 w-[140px] shrink sm:w-[240px]', showErrors && missingTaskType && 'border-destructive ring-1 ring-destructive')}
+            aria-label="Tipo de tarea"
+            aria-invalid={(showErrors && missingTaskType) || undefined}
+          >
+            <SelectValue placeholder="Tipo de tarea" />
+          </SelectTrigger>
+          <SelectContent>
+            {TASK_TYPE_GROUPS.map((group) => (
+              <SelectGroup key={group.prefix}>
+                <SelectLabel>{group.label}</SelectLabel>
+                {group.types.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <div className="w-24 shrink-0 text-right font-mono text-xl font-semibold tabular-nums" aria-live="off">

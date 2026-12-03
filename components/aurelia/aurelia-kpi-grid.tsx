@@ -8,19 +8,30 @@ import { formatMoney, type KpiKey, type PeriodMetrics, type SnapshotMetrics } fr
 type Trend = { delta: number; goodWhenUp: boolean; format: (value: number) => string }
 
 const KPI_INFO: Record<KpiKey, string> = {
+  nuevos: 'Cuentas que empezaron a pagar en el período, sean altas o activaciones.',
   mrr: 'Ingreso mensual recurrente de hoy: suma lo que pagan por mes las suscripciones activas y las que tienen un pago pendiente.',
   mrr_periodo: 'MRR de las cuentas que pagaron en algún momento del período elegido: ya pagaban antes de que termine y no se habían dado de baja cuando empezó. Incluye las que se fueron durante el período. Se calcula con el valor mensual de su plan actual.',
-  altas: 'Clientes que entraron por primera vez en el período, aunque estén en prueba. Cada cliente cuenta una sola vez, por la fecha de su primera suscripción. No incluye las cuentas internas de Aurelia y MDK.',
-  activaciones: 'Clientes que empezaron a pagar su plan actual en el período, aunque se hayan dado de alta antes. Si el plan tuvo prueba, cuenta el día en que terminó; si no, el día en que se creó. No cuentan las pruebas ni los planes gratis. Ejemplo: entra el 10 con 7 días de prueba y paga el 17: es Alta el 10 y Activación el 17. La fecha es estimada porque el CRM no guarda el cambio de estado.',
+  altas: 'Cuentas creadas en el período que además empezaron a pagar en el período. Una cuenta nueva que sigue en prueba todavía no es alta: lo será cuando pague (si paga en un período posterior, cuenta como activación). No incluye las cuentas internas de Aurelia y MDK.',
+  activaciones: 'Cuentas que ya existían antes del período y empezaron a pagar en el período, por ejemplo una prueba que se convierte. Si el plan tuvo prueba, cuenta el día en que terminó; si no, el día en que se creó. Ejemplo: entra el 28 con 7 días de prueba y paga el 4 del mes siguiente: en ese mes es activación. La fecha es estimada porque el CRM no guarda el cambio de estado.',
   bajas: 'Todos los clientes cuya suscripción finalizó en el período, incluidas las pruebas que no se convirtieron.',
   bajas_pagas: 'Bajas del período de clientes que llegaron a pagar al menos una vez. Deja afuera las pruebas y las suscripciones con estado incompleto que terminaron sin pagar, así ves cuántos clientes que ya pagaban se fueron. No incluye las cuentas internas de Aurelia y MDK.',
-  netas: 'Altas menos bajas del período. Si es negativo, se fueron más clientes de los que entraron.',
+  netas: 'Cuentas que empezaron a pagar (altas + activaciones) menos las bajas de cuentas que pagaban. Si es negativo, se fueron más cuentas pagas de las que entraron.',
   activos: 'Clientes con la suscripción activa y al día. Los que tienen un pago pendiente se cuentan aparte.',
   past_due: 'Suscripciones vigentes con un cobro sin acreditar. Siguen sumando al MRR mientras no se den de baja.',
   trial: 'Clientes con una prueba vigente. Todavía no pagan, así que no suman MRR.',
   churn: 'Todas las bajas del período divididas por los clientes activos que había al inicio del período.',
   churn_pago: 'Bajas pagas del período divididas por los clientes activos que había al inicio. Es el churn real de clientes que pagaban: no lo inflan las pruebas que se van sin convertir.',
-  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, el movimiento del período elegido: MRR nuevo (altas que hoy pagan), MRR ganado (todos los que empezaron a pagar, incluidas conversiones de clientes anteriores), MRR perdido (bajas de clientes que pagaban) y el neto. "Ganado / perdido" indica cuántos pesos entraron por cada peso que se fue: por encima de 1x el MRR crece.',
+  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, cómo se movió el MRR en el período elegido, en una cuenta que cierra: MRR al inicio, más el MRR de altas, más el MRR de activaciones, menos el perdido (bajas de clientes que pagaban), da el MRR al final. Altas y activaciones forman el MRR ganado, que incluye a quienes pagaron y se fueron dentro del período. Todo se calcula con el valor mensual del plan de cada cuenta y sin cuentas internas.',
+}
+
+/** Cuentas nuevas y bajas del período que no movieron MRR porque esas cuentas nunca pagaron. */
+function UnpaidMovement({ registros, bajas }: { registros: number; bajas: number }) {
+  const parts = [
+    registros > 0 && `${registros} ${registros === 1 ? 'cuenta nueva que todavía no paga' : 'cuentas nuevas que todavía no pagan'}`,
+    bajas > 0 && `${bajas} ${bajas === 1 ? 'baja que no pagaba' : 'bajas que no pagaban'}`,
+  ].filter(Boolean)
+  if (parts.length === 0) return null
+  return <p className="text-xs text-muted-foreground">{`${parts.join(' y ')}: no mueven el MRR.`}</p>
 }
 
 function MrrMovement({ current, previous, money }: { current: PeriodMetrics; previous: PeriodMetrics; money: (value: number) => string }) {
@@ -28,25 +39,30 @@ function MrrMovement({ current, previous, money }: { current: PeriodMetrics; pre
   const ratio = current.mrrRatio === null ? (current.mrrGanado > 0 ? 'sin pérdidas' : '—') : `${current.mrrRatio.toLocaleString('es-AR', { maximumFractionDigits: 1 })}x`
   const netDelta = current.mrrNeto - previous.mrrNeto
   const rows = [
-    { label: 'MRR nuevo', value: money(current.mrrNuevo), tone: '' },
-    { label: 'MRR ganado', value: money(current.mrrGanado), tone: 'text-chart-2' },
-    { label: 'MRR perdido', value: money(current.mrrPerdido), tone: current.mrrPerdido > 0 ? 'text-destructive' : '' },
-    { label: 'Ganado / perdido', value: ratio, tone: '' },
+    { label: 'MRR al inicio', value: money(current.mrrInicio), tone: 'text-foreground' },
+    { label: '+ MRR de altas', value: money(current.mrrAltas), tone: 'text-chart-2' },
+    { label: '+ MRR de activaciones', value: money(current.mrrActivaciones), tone: 'text-chart-2' },
+    { label: '− Perdido', value: money(current.mrrPerdido), tone: current.mrrPerdido > 0 ? 'text-destructive' : 'text-foreground' },
   ]
   return (
     <div className="mt-1 flex flex-col gap-2 border-t pt-3">
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+      <dl className="flex flex-col gap-1 text-xs">
         {rows.map((row) => (
-          <div key={row.label} className="flex flex-col gap-0.5">
+          <div key={row.label} className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className={cn('font-semibold tabular-nums text-foreground', row.tone)}>{row.value}</dd>
+            <dd className={cn('font-semibold tabular-nums', row.tone)}>{row.value}</dd>
           </div>
         ))}
+        <div className="mt-1 flex items-baseline justify-between gap-3 border-t pt-1.5">
+          <dt className="font-medium text-foreground">= MRR al final</dt>
+          <dd className="font-semibold tabular-nums text-foreground">{money(current.mrrFinal)}</dd>
+        </div>
       </dl>
       <p className="text-xs text-muted-foreground">
-        Neto del período <span className={cn('font-semibold tabular-nums', current.mrrNeto > 0 ? 'text-chart-2' : current.mrrNeto < 0 ? 'text-destructive' : 'text-foreground')}>{signed(current.mrrNeto)}</span>
-        <span className="tabular-nums"> · {signed(netDelta)} vs. período anterior</span>
+        Ganado {money(current.mrrGanado)} · neto <span className={cn('font-semibold tabular-nums', current.mrrNeto > 0 ? 'text-chart-2' : current.mrrNeto < 0 ? 'text-destructive' : 'text-foreground')}>{signed(current.mrrNeto)}</span>
+        <span className="tabular-nums"> ({signed(netDelta)} vs. anterior)</span> · ganado / perdido {ratio}
       </p>
+      <UnpaidMovement registros={current.registrosSinPago} bajas={current.bajas - current.bajasPagas} />
     </div>
   )
 }
@@ -104,9 +120,9 @@ export function AureliaKpiGrid({ current, previous, snapshot, currency, periodLa
       <KpiCard kpi="mrr" emphasis label="MRR actual" value={money(snapshot.mrr)} hint={`${count(snapshot.pagando)} cuentas pagando`} onSelect={() => onSelect('mrr')} />
       <KpiCard kpi="mrr_periodo" label={`MRR · ${periodLabel}`} value={money(current.mrrPeriodo)} hint={`${count(current.pagandoPeriodo)} cuentas pagaron`} trend={{ delta: current.mrrPeriodo - previous.mrrPeriodo, goodWhenUp: true, format: money }} onSelect={() => onSelect('mrr_periodo')} />
       <KpiCard kpi="altas" label={`Altas · ${periodLabel}`} value={count(current.altas)} hint={vsPrevious} trend={{ delta: current.altas - previous.altas, goodWhenUp: true, format: count }} onSelect={() => onSelect('altas')} />
-      <KpiCard kpi="activaciones" label={`Activaciones · ${periodLabel}`} value={count(current.activaciones)} hint="empezaron a pagar" trend={{ delta: current.activaciones - previous.activaciones, goodWhenUp: true, format: count }} onSelect={() => onSelect('activaciones')} />
+      <KpiCard kpi="activaciones" label={`Activaciones · ${periodLabel}`} value={count(current.activaciones)} hint="cuentas anteriores que empezaron a pagar" trend={{ delta: current.activaciones - previous.activaciones, goodWhenUp: true, format: count }} onSelect={() => onSelect('activaciones')} />
       <KpiCard kpi="bajas" label={`Bajas · ${periodLabel}`} value={count(current.bajas)} hint={vsPrevious} trend={{ delta: current.bajas - previous.bajas, goodWhenUp: false, format: count }} onSelect={() => onSelect('bajas')} />
-      <KpiCard kpi="netas" label="Altas netas" value={`${current.netas > 0 ? '+' : ''}${count(current.netas)}`} hint={vsPrevious} trend={{ delta: current.netas - previous.netas, goodWhenUp: true, format: count }} onSelect={() => onSelect('netas')} />
+      <KpiCard kpi="netas" label="Neto de cuentas pagas" value={`${current.netas > 0 ? '+' : ''}${count(current.netas)}`} hint={vsPrevious} trend={{ delta: current.netas - previous.netas, goodWhenUp: true, format: count }} onSelect={() => onSelect('netas')} />
       <KpiCard kpi="activos" label="Clientes activos" value={count(snapshot.activos)} hint="suscripción al día" onSelect={() => onSelect('activos')} />
       <KpiCard kpi="past_due" label="Pago pendiente" value={count(snapshot.pagoPendiente)} hint="siguen sumando MRR" onSelect={() => onSelect('past_due')} />
       <KpiCard kpi="trial" label="En prueba" value={count(snapshot.enPrueba)} hint="trial vigente, aún sin MRR" onSelect={() => onSelect('trial')} />

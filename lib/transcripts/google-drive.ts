@@ -17,14 +17,35 @@ async function driveFetch(url: URL | string, accessToken: string) {
   return response
 }
 
+const DOC_FILTERS = ["mimeType='application/vnd.google-apps.document'", 'trashed=false']
+
+/** Texto literal para una consulta `name contains '...'` de Drive. */
+const driveLiteral = (value: string) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+
+/** Documentos de Google Docs creados o modificados desde `since`, con cualquier nombre. */
+export function listRecentDocs(accessToken: string, since: Date, maxFiles = 200) {
+  return listDocs(accessToken, [...DOC_FILTERS, `modifiedTime > '${since.toISOString()}'`].join(' and '), () => true, maxFiles)
+}
+
+/** Documentos cuyo nombre contiene alguno de los términos (Drive compara sin mayúsculas). */
+export function searchDocsByName(accessToken: string, terms: string[], maxFiles = 60) {
+  const unique = [...new Set(terms.map((term) => term.trim()).filter(Boolean))]
+  if (unique.length === 0) return Promise.resolve([])
+  const names = unique.map((term) => `name contains ${driveLiteral(term)}`).join(' or ')
+  return listDocs(accessToken, [...DOC_FILTERS, `(${names})`].join(' and '), () => true, maxFiles)
+}
+
 /** Documentos de Meet/Gemini (transcripciones) creados o modificados desde `since`. */
-export async function listTranscriptDocs(accessToken: string, since: Date, maxFiles = 100): Promise<DriveTranscriptFile[]> {
+export function listTranscriptDocs(accessToken: string, since: Date, maxFiles = 100): Promise<DriveTranscriptFile[]> {
   const q = [
-    "mimeType='application/vnd.google-apps.document'",
-    'trashed=false',
+    ...DOC_FILTERS,
     `modifiedTime > '${since.toISOString()}'`,
     "(name contains 'Transcript' or name contains 'Transcripción' or name contains 'Transcripcion' or name contains 'Gemini')",
   ].join(' and ')
+  return listDocs(accessToken, q, isTranscriptDocName, maxFiles)
+}
+
+async function listDocs(accessToken: string, q: string, keep: (name: string) => boolean, maxFiles: number): Promise<DriveTranscriptFile[]> {
   const files: DriveTranscriptFile[] = []
   let pageToken: string | undefined
   for (let page = 0; page < 5 && files.length < maxFiles; page += 1) {
@@ -40,7 +61,7 @@ export async function listTranscriptDocs(accessToken: string, since: Date, maxFi
     if (!response.ok) throw new Error(`Google Drive respondió ${response.status}`)
     const body = (await response.json()) as { files?: Array<{ id: string; name: string; createdTime: string; webViewLink?: string }>; nextPageToken?: string }
     for (const file of body.files ?? []) {
-      if (isTranscriptDocName(file.name)) files.push({ id: file.id, name: file.name, createdTime: file.createdTime, webViewLink: file.webViewLink ?? null })
+      if (keep(file.name)) files.push({ id: file.id, name: file.name, createdTime: file.createdTime, webViewLink: file.webViewLink ?? null })
     }
     pageToken = body.nextPageToken
     if (!pageToken) break

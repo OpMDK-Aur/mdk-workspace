@@ -1,3 +1,20 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Spinner } from '@/components/ui/spinner'
+import { setOnboardingStage } from '@/app/actions/aurelia-onboarding'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/aurelia/metrics'
 import { STALLED_AFTER_DAYS, type OnboardingStage } from '@/lib/aurelia/onboarding-shared'
@@ -35,32 +52,94 @@ export function OnboardingProgress({ onboarding, stages }: { onboarding: ClientO
   )
 }
 
-export function OnboardingStepper({ onboarding, stages }: { onboarding: ClientOnboarding; stages: OnboardingStage[] }) {
+export function OnboardingStepper({ onboarding, stages, editable = false }: { onboarding: ClientOnboarding; stages: OnboardingStage[]; editable?: boolean }) {
+  const router = useRouter()
+  const [target, setTarget] = useState<OnboardingStage | null>(null)
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [, startTransition] = useTransition()
+
   if (onboarding.state === 'none') {
     return <p className="text-sm text-muted-foreground">No encontré una oportunidad para este cliente en el embudo de onboarding de la cuenta AURELIA.</p>
   }
   const current = onboarding.stageIndex
+  const opportunityId = onboarding.match?.id ?? null
+  const canEdit = editable && opportunityId !== null && savingId === null
+
+  const confirm = async () => {
+    if (!target || !opportunityId) return
+    const stage = target
+    setTarget(null)
+    setSavingId(stage.id)
+    const result = await setOnboardingStage(opportunityId, stage.id)
+    if (result.error) {
+      toast.error(result.error)
+      setSavingId(null)
+      return
+    }
+    toast.success(`Etapa cambiada a ${stage.name}.`)
+    startTransition(() => {
+      router.refresh()
+      setSavingId(null)
+    })
+  }
+
   return (
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-      {stages.map((stage, index) => {
-        const state = current === null ? 'pending' : index < current ? 'done' : index === current ? 'current' : 'pending'
-        return (
-          <li
-            key={stage.id}
-            aria-current={state === 'current' ? 'step' : undefined}
-            className={cn(
-              'flex flex-col gap-0.5 rounded-lg border px-3 py-2 text-xs',
-              state === 'current' && 'border-primary bg-primary/10',
-              state === 'done' && 'border-primary/30 text-muted-foreground',
-              state === 'pending' && 'text-muted-foreground',
-            )}
-          >
-            <span className="text-sm font-medium text-foreground">{stage.name}</span>
-            {state === 'done' ? 'Completada' : state === 'pending' ? 'Pendiente' : onboarding.state === 'completed' ? 'Completado' : `Hace ${days(onboarding.daysInStage)}`}
-          </li>
-        )
-      })}
-    </ol>
+    <>
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {stages.map((stage, index) => {
+          const state = current === null ? 'pending' : index < current ? 'done' : index === current ? 'current' : 'pending'
+          const label = state === 'done' ? 'Completada' : state === 'pending' ? 'Pendiente' : onboarding.state === 'completed' ? 'Completado' : `Hace ${days(onboarding.daysInStage)}`
+          const tile = cn(
+            'flex h-full w-full flex-col gap-0.5 rounded-lg border px-3 py-2 text-left text-xs',
+            state === 'current' && 'border-primary bg-primary/10',
+            state === 'done' && 'border-primary/30 text-muted-foreground',
+            state === 'pending' && 'text-muted-foreground',
+          )
+          const content = (
+            <>
+              <span className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
+                {stage.name}
+                {savingId === stage.id && <Spinner className="size-3.5" />}
+              </span>
+              {savingId === stage.id ? 'Guardando…' : label}
+            </>
+          )
+          return (
+            <li key={stage.id} aria-current={state === 'current' ? 'step' : undefined}>
+              {editable && state !== 'current' ? (
+                <button
+                  type="button"
+                  onClick={() => setTarget(stage)}
+                  disabled={!canEdit}
+                  className={cn(tile, 'transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70')}
+                  aria-label={`Mover a ${stage.name}`}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className={tile}>{content}</div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+
+      <AlertDialog open={target !== null} onOpenChange={(open) => !open && setTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Mover a {target?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se cambia la etapa de onboarding del cliente en el CRM de Aurelia
+              {onboarding.match?.stage?.name ? ` (hoy está en ${onboarding.match.stage.name})` : ''}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void confirm()}>Cambiar etapa</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 

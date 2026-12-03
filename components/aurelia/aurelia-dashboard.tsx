@@ -15,6 +15,7 @@ import {
   computeSnapshot,
   isInternalAccount,
   isTrialOnly,
+  newPayingClients,
   previousRange,
   resolvePeriod,
   selectKpiClients,
@@ -30,6 +31,7 @@ import { AureliaTimeSummary } from './aurelia-time-summary'
 import { useAureliaTime } from './use-aurelia-time'
 import { AureliaHeading } from './aurelia-heading'
 import { AureliaKpiGrid } from './aurelia-kpi-grid'
+import { AureliaNewClients } from './aurelia-new-clients'
 import { AureliaOnboardingKpis } from './aurelia-onboarding-kpis'
 import { AureliaOriginBreakdown } from './aurelia-origin-breakdown'
 import { AureliaGrowthChart } from './aurelia-growth-chart'
@@ -56,6 +58,8 @@ export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
       range,
       current: computePeriodMetrics(clients, range),
       previous: computePeriodMetrics(clients, previousRange(range)),
+      newClients: newPayingClients(clients, range),
+      previousNewCount: newPayingClients(clients, previousRange(range)).length,
       snapshot: computeSnapshot(clients),
       series: computeMonthlySeries(clients),
       plans: computePlanBreakdown(clients),
@@ -125,6 +129,15 @@ export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
           </div>
           </div>
         }
+      />
+
+      <AureliaNewClients
+        rows={computed.newClients}
+        previousCount={computed.previousNewCount}
+        periodLabel={periodLabel}
+        currency={dataset.currency}
+        onOpenClient={openClient}
+        onShowAll={() => setSelectedKpi('nuevos')}
       />
 
       {(dataset.truncated || !dataset.priceAvailable) && (
