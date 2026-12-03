@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { addOnboardingObservation, deleteOnboardingObservation, saveOnboardingFollowup } from '@/app/actions/aurelia-followup'
 import { emptyFollowup, formatDay, type OnboardingFollowup, type OnboardingObservation } from '@/lib/aurelia/followup-shared'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
+import { CommentBody } from '@/components/aurelia/comments/comment-body'
 
 export type FollowupTarget = { id: string; name: string }
 
@@ -164,7 +165,7 @@ function ObservationsSection({ target, observations, onChanged, canCreateTask, o
                 </Button>
                 </div>
               </div>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-pretty">{observation.comentario}</p>
+              <CommentBody text={observation.comentario} />
             </li>
           ))}
         </ol>

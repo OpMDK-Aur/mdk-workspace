@@ -7,6 +7,7 @@ import { TRANSCRIPTS_TABLE as MDK_TRANSCRIPTS_TABLE } from '@/lib/transcripts/se
 import { getAureliaClientOptions } from './crm-clients'
 import { isMissingTable } from './followup-shared'
 import { createClientMatcher, driveSearchTerms, matchByEmail, matchDocName, type MatchableClient } from './transcripts-match'
+import { postMeetingSummaries, postMeetingSummary, type MeetingForSummary } from './transcript-summary'
 import { TRANSCRIPTS_MIGRATION_MESSAGE, type AureliaTranscript, type AureliaTranscriptSync, type AureliaTranscriptsData, type UnmatchedMeeting } from './transcripts-shared'
 
 export const AURELIA_TRANSCRIPTS_TABLE = 'aurelia_transcripciones'
@@ -14,7 +15,7 @@ export const AURELIA_TRANSCRIPTS_TABLE = 'aurelia_transcripciones'
 /** Tope de transcripciones sin nombre reconocible que se abren por sincronización para buscar emails. */
 const MAX_EMAIL_SCANS = 20
 /** Tope de documentos nuevos que se exportan por sincronización de un cliente (el resto entra en la siguiente). */
-const MAX_CLIENT_IMPORTS = 25
+const MAX_CLIENT_IMPORTS = 15
 const LIST_LIMIT = 100
 const NOT_CONNECTED = 'Conectá Google Docs en Conectores para traer las minutas de tu Drive.'
 /** Marca de una minuta desvinculada a mano: queda registrada para no volver a cargarla sola. */
@@ -83,6 +84,11 @@ const rowFor = (input: InsertInput) => {
   }
 }
 
+const toMeeting = (input: InsertInput): MeetingForSummary => {
+  const row = rowFor(input)
+  return { clientId: input.clientId, clientName: input.clientName, title: row.titulo, meetingDate: row.fecha_reunion, content: input.content, docUrl: input.file.webViewLink, userId: input.userId }
+}
+
 async function insertTranscript(admin: Admin, input: InsertInput) {
   const { error } = await admin.from(AURELIA_TRANSCRIPTS_TABLE).insert(rowFor(input))
   if (error?.code === '23505') return false
@@ -129,6 +135,7 @@ export async function syncClientTranscripts(userId: string, client: { id: string
 
     let created = 0
     const unmatched: UnmatchedMeeting[] = []
+    const summaries: MeetingForSummary[] = []
     for (const file of files) {
       // Ya está en este cliente (o se desvinculó de él), o ya se asignó a otro cliente de Aurelia.
       if (known.aurelia.has(file.id)) continue
@@ -136,8 +143,13 @@ export async function syncClientTranscripts(userId: string, client: { id: string
       if (match === 'parecido') unmatched.push(toUnmatched(file))
       if (match !== 'coincide' || created >= MAX_CLIENT_IMPORTS) continue
       const content = await exportDocText(accessToken, file.id)
-      if (content && (await insertTranscript(admin, { clientId: client.id, clientName: client.name, file, content, link: 'automatico', userId }))) created += 1
+      const input: InsertInput = { clientId: client.id, clientName: client.name, file, content: content ?? '', link: 'automatico', userId }
+      if (content && (await insertTranscript(admin, input))) {
+        created += 1
+        summaries.push(toMeeting(input))
+      }
     }
+    await postMeetingSummaries(summaries)
     return { status: 'ok', created, unmatched }
   } catch (error) {
     if (error instanceof DriveAuthError) return { status: 'needs_connection', message: NOT_CONNECTED }
@@ -171,6 +183,7 @@ export async function syncAureliaTranscripts(userId: string, options: { sinceDay
     let created = 0
     let emailScans = 0
     const unmatched: UnmatchedMeeting[] = []
+    const summaries: MeetingForSummary[] = []
 
     for (const file of pending) {
       let match = matchName(parseTranscriptDocName(file.name).meetingTitle)
@@ -186,8 +199,13 @@ export async function syncAureliaTranscripts(userId: string, options: { sinceDay
         continue
       }
       content ??= await exportDocText(accessToken, file.id)
-      if (content && (await insertTranscript(admin, { clientId: match.clientId, clientName: match.clientName, file, content, link: 'automatico', userId }))) created += 1
+      const input: InsertInput = { clientId: match.clientId, clientName: match.clientName, file, content: content ?? '', link: 'automatico', userId }
+      if (content && (await insertTranscript(admin, input))) {
+        created += 1
+        summaries.push(toMeeting(input))
+      }
     }
+    await postMeetingSummaries(summaries)
     return { status: 'ok', created, unmatched }
   } catch (error) {
     if (error instanceof DriveAuthError) return { status: 'needs_connection', message: NOT_CONNECTED }
@@ -205,7 +223,11 @@ export async function linkAureliaTranscript(userId: string, input: { docId: stri
   if (!content) throw new Error('El documento está vacío.')
   const admin = createAdminClient()
   const payload: InsertInput = { clientId: input.clientId, clientName: input.clientName, file, content, link: 'manual', userId }
-  if (await insertTranscript(admin, payload)) return
+  if (await insertTranscript(admin, payload)) {
+    await postMeetingSummary(toMeeting(payload))
+    return
+  }
+  // Volver a vincular una minuta desvinculada no repite el resumen: ya se había publicado.
 
   const { data, error } = await admin
     .from(AURELIA_TRANSCRIPTS_TABLE)

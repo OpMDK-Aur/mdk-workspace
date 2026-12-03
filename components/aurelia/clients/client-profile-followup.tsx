@@ -1,16 +1,18 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
-import { CalendarDays, ClipboardList, ListPlus, Loader2, Send, SquareKanban } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { CalendarDays, ClipboardList, ListPlus, Pencil, SquareKanban } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { addOnboardingObservation } from '@/app/actions/aurelia-followup'
+import { addOnboardingObservation, updateOnboardingObservation } from '@/app/actions/aurelia-followup'
 import { formatDate } from '@/lib/aurelia/metrics'
-import { DEV_STAGES, type DevTask, type OnboardingFollowup, type OnboardingObservation } from '@/lib/aurelia/followup-shared'
+import { DEV_STAGES, type DevTask, type OnboardingFollowup, type OnboardingObservation, type TeamMember } from '@/lib/aurelia/followup-shared'
+import { CommentBody } from '@/components/aurelia/comments/comment-body'
+import { CommentEditor } from '@/components/aurelia/comments/comment-editor'
 import type { ClientActions } from './use-client-actions'
+
+const EMPTY_TEAM: TeamMember[] = []
 
 type Item =
   | { kind: 'observation'; date: string; observation: OnboardingObservation }
@@ -39,58 +41,57 @@ function FollowupFacts({ followup, onEdit }: { followup: OnboardingFollowup | un
   )
 }
 
-/** Caja para comentar directo desde la ficha, como en la tarjeta de clientes de MDK. */
-function CommentComposer({ client, onSaved, disabled }: { client: { id: string; name: string }; onSaved: () => Promise<unknown>; disabled: boolean }) {
-  const [text, setText] = useState('')
-  const [pending, startTransition] = useTransition()
+function ObservationItem({ observation, date, people, canEdit, folder, onSaved }: { observation: OnboardingObservation; date: string; people: TeamMember[]; canEdit: boolean; folder: string; onSaved: () => Promise<unknown> }) {
+  const [editing, setEditing] = useState(false)
 
-  const submit = () => {
-    if (!text.trim() || pending) return
-    startTransition(async () => {
-      const result = await addOnboardingObservation({ clientId: client.id, clientName: client.name, fecha: null, comentario: text })
-      if (result.error) {
-        toast.error(result.error)
-        return
-      }
-      setText('')
-      await onSaved()
-    })
+  if (editing) {
+    return (
+      <li>
+        <CommentEditor
+          initial={observation.comentario}
+          people={people}
+          folder={folder}
+          submitLabel="Guardar"
+          autoFocus
+          onCancel={() => setEditing(false)}
+          onSubmit={async (text) => {
+            const result = await updateOnboardingObservation(observation.id, text)
+            if (result.error) {
+              toast.error(result.error)
+              return false
+            }
+            await onSaved()
+            setEditing(false)
+            return true
+          }}
+        />
+      </li>
+    )
   }
 
   return (
-    <form
-      className="flex flex-col gap-2 rounded-lg border bg-card p-3 focus-within:ring-2 focus-within:ring-ring/40"
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
-    >
-      <Label htmlFor={`comentario-${client.id}`} className="sr-only">Nuevo comentario</Label>
-      <Textarea
-        id={`comentario-${client.id}`}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault()
-            submit()
-          }
-        }}
-        placeholder="Escribí un comentario sobre el cliente..."
-        maxLength={4000}
-        rows={3}
-        disabled={disabled}
-        className="min-h-20 resize-y border-0 p-0 shadow-none focus-visible:ring-0"
-      />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">Ctrl + Enter para enviar</span>
-        <Button type="submit" size="sm" disabled={disabled || pending || !text.trim()}>
-          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
-          Comentar
-        </Button>
+    <li className="group flex gap-3 rounded-lg border bg-card p-3">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <ClipboardList className="size-4" aria-hidden="true" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <CommentBody text={observation.comentario} people={people} />
+        <p className="text-xs text-muted-foreground">
+          Comentario · {observation.autorName ?? 'Sin autor'} · {formatDate(date)}
+        </p>
       </div>
-    </form>
+      {canEdit && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
+          onClick={() => setEditing(true)}
+          aria-label="Editar comentario"
+        >
+          <Pencil className="size-3.5" aria-hidden="true" />
+        </Button>
+      )}
+    </li>
   )
 }
 
@@ -105,6 +106,10 @@ export function ClientProfileFollowup({ client, actions }: { client: { id: strin
     return [...observations, ...tasks].sort((a, b) => b.date.localeCompare(a.date))
   }, [followupReady, devReady, client.id])
 
+  const people = devReady?.team ?? EMPTY_TEAM
+  const viewerId = devReady?.viewerId ?? null
+  const folder = client.id.replace(/[^a-zA-Z0-9_-]/g, '_')
+
   const loading = !followup.data || !dev.data
   const unavailable = [followup.data, dev.data].filter((data): data is { available: false; message: string } => Boolean(data && !data.available))
 
@@ -118,7 +123,21 @@ export function ClientProfileFollowup({ client, actions }: { client: { id: strin
         </Button>
       </div>
 
-      <CommentComposer client={client} onSaved={() => followup.mutate()} disabled={!followupReady} />
+      <CommentEditor
+        people={people}
+        folder={folder}
+        placeholder="Escribí un comentario sobre el cliente... (usá @ para mencionar)"
+        disabled={!followupReady}
+        onSubmit={async (text) => {
+          const result = await addOnboardingObservation({ clientId: client.id, clientName: client.name, fecha: null, comentario: text })
+          if (result.error) {
+            toast.error(result.error)
+            return false
+          }
+          await followup.mutate()
+          return true
+        }}
+      />
 
       {unavailable.map((data) => (
         <p key={data.message} className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{data.message}</p>
@@ -134,17 +153,15 @@ export function ClientProfileFollowup({ client, actions }: { client: { id: strin
         <ol className="flex flex-col gap-2">
           {items.map((item) =>
             item.kind === 'observation' ? (
-              <li key={`o-${item.observation.id}`} className="flex gap-3 rounded-lg border bg-card p-3">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <ClipboardList className="size-4" aria-hidden="true" />
-                </span>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <p className="whitespace-pre-wrap text-pretty text-sm leading-relaxed">{item.observation.comentario}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Comentario · {item.observation.autorName ?? 'Sin autor'} · {formatDate(item.date)}
-                  </p>
-                </div>
-              </li>
+              <ObservationItem
+                key={`o-${item.observation.id}`}
+                observation={item.observation}
+                date={item.date}
+                people={people}
+                folder={folder}
+                canEdit={Boolean(viewerId) && item.observation.autorId === viewerId}
+                onSaved={() => followup.mutate()}
+              />
             ) : (
               <li key={`t-${item.task.id}`}>
                 <button

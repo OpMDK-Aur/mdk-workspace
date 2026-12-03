@@ -33,7 +33,7 @@ function splitText(text: string): Segment[] {
   return segments
 }
 
-function InlineImage({ url, alt, className }: { url: string; alt: string; className?: string }) {
+export function InlineImage({ url, alt, className }: { url: string; alt: string; className?: string }) {
   const [open, setOpen] = useState(false)
   const [zoomed, setZoomed] = useState(false)
   return (

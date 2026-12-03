@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { normalizeName } from '@/lib/aurelia/onboarding-shared'
 import { formatDay, type OnboardingObservation } from '@/lib/aurelia/followup-shared'
+import { CommentBody } from '@/components/aurelia/comments/comment-body'
 
 export function AureliaObservationsList({ observations, onOpenClient }: { observations: OnboardingObservation[]; onOpenClient: (clientId: string, clientName: string) => void }) {
   const [from, setFrom] = useState('')
@@ -64,7 +65,7 @@ export function AureliaObservationsList({ observations, onOpenClient }: { observ
                       </button>
                       {observation.autorName && <span className="text-xs text-muted-foreground">{observation.autorName}</span>}
                     </div>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-pretty">{observation.comentario}</p>
+                    <CommentBody text={observation.comentario} />
                   </li>
                 ))}
               </ul>
