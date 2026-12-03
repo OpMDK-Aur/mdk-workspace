@@ -19,6 +19,7 @@ import { useNow } from '../use-aurelia-time'
 import { MaterialSymbolsStylesheet, SignalList } from './client-signals'
 import { ClientProfileFollowup } from './client-profile-followup'
 import { ClientProfileSummary } from './client-profile-summary'
+import { ClientTranscripts } from './client-transcripts'
 import { useMessageAnalysis } from './message-analysis'
 import { useClientActions } from './use-client-actions'
 
@@ -150,8 +151,11 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
           </TabsContent>
         </Tabs>
 
-        <aside className="xl:sticky xl:top-28" aria-label={`Comentarios de ${client.name}${commentCount + taskCount > 0 ? ` (${commentCount + taskCount})` : ''}`}>
-          <ClientProfileFollowup client={target} actions={actions} />
+        <aside aria-label={`Comentarios de ${client.name}${commentCount + taskCount > 0 ? ` (${commentCount + taskCount})` : ''}`}>
+          <div className="flex flex-col gap-8">
+            <ClientProfileFollowup client={target} actions={actions} />
+            <ClientTranscripts client={target} />
+          </div>
         </aside>
       </div>
 

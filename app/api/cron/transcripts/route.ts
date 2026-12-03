@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import { listUsersWithDocs, syncUserTranscripts } from '@/lib/transcripts/service'
+import { syncAureliaTranscripts } from '@/lib/aurelia/transcripts'
+import { AURELIA_SUPABASE_PAUSED } from '@/lib/aurelia/supabase-pause'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -20,7 +22,7 @@ export async function GET(request: Request) {
   const startedAt = Date.now()
   const admin = createAdminClient()
   const users = await listUsersWithDocs(admin)
-  const summary = { users: users.length, processed: 0, created: 0, unmatched: 0, failed: 0 }
+  const summary = { users: users.length, processed: 0, created: 0, unmatched: 0, aureliaCreated: 0, failed: 0 }
 
   for (const userId of users) {
     if (Date.now() - startedAt > TIME_BUDGET_MS) break
@@ -31,6 +33,16 @@ export async function GET(request: Request) {
     } catch (error) {
       summary.failed += 1
       console.error('[cron/transcripts] Falló la sincronización de un usuario:', error instanceof Error ? error.message : error)
+    }
+    // Después de MDK, así las reuniones ya asignadas a un cliente de MDK no se cargan en Aurelia.
+    if (!AURELIA_SUPABASE_PAUSED) {
+      try {
+        const aurelia = await syncAureliaTranscripts(userId, { sinceDays: 2, admin })
+        if (aurelia.status === 'ok') summary.aureliaCreated += aurelia.created
+      } catch (error) {
+        summary.failed += 1
+        console.error('[cron/transcripts] Falló la sincronización de Aurelia de un usuario:', error instanceof Error ? error.message : error)
+      }
     }
     summary.processed += 1
   }
