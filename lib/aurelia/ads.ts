@@ -15,7 +15,7 @@ import {
 } from './ads-shared'
 
 /** Nombre con el que figura Aurelia en Clientes de MDK. */
-const AURELIA_CLIENT_NAME = 'Aurelia'
+const AURELIA_CLIENT_NAME = 'Soy Aurelia'
 
 const META_BASE_URL = `https://graph.facebook.com/${process.env.META_API_VERSION || 'v25.0'}`
 const GOOGLE_BASE_URL = 'https://googleads.googleapis.com/v23'
