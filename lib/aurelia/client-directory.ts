@@ -69,17 +69,31 @@ export type DirectoryRow = {
   nextMeeting: UpcomingMeeting | null
 }
 
-/** `time` (hora argentina) solo viene en las reuniones del calendario. */
-export type UpcomingMeeting = { day: string; label: string; time?: string | null }
+/**
+ * `time`, `start` y `end` solo vienen en las reuniones del calendario; con
+ * ellas se sabe si la reunión ya terminó o está en curso (`inProgress`).
+ */
+export type UpcomingMeeting = {
+  day: string
+  label: string
+  time?: string | null
+  start?: string
+  end?: string
+  endTime?: string | null
+  inProgress?: boolean
+}
 
 /**
  * Reuniones futuras por cliente: las fechas del seguimiento (primera reunión y
- * cierre) más, en `extra`, las del Google Calendar conectado.
+ * cierre) más, en `extra`, las del Google Calendar conectado. Con `now` se
+ * descartan las del calendario que ya terminaron y se marcan las que están en curso.
  */
-export function upcomingMeetings(followups: OnboardingFollowup[], today: string, extra: Array<UpcomingMeeting & { clientId: string }> = []) {
+export function upcomingMeetings(followups: OnboardingFollowup[], today: string, extra: Array<UpcomingMeeting & { clientId: string }> = [], now?: string) {
   const byClient = new Map<string, UpcomingMeeting[]>()
-  const add = (clientId: string, meeting: UpcomingMeeting) => {
-    if (meeting.day < today) return
+  const add = (clientId: string, input: UpcomingMeeting) => {
+    if (input.day < today) return
+    if (now && input.end && input.end <= now) return
+    const meeting = now && input.start && input.end ? { ...input, inProgress: input.start <= now } : input
     byClient.set(clientId, [...(byClient.get(clientId) ?? []), meeting])
   }
   for (const followup of followups) {
@@ -87,7 +101,7 @@ export function upcomingMeetings(followups: OnboardingFollowup[], today: string,
     if (followup.cierreOnboarding) add(followup.clientId, { day: followup.cierreOnboarding.slice(0, 10), label: 'Cierre de onboarding' })
   }
   for (const { clientId, ...meeting } of extra) add(clientId, meeting)
-  for (const list of byClient.values()) list.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? ''))
+  for (const list of byClient.values()) list.sort((a, b) => Number(Boolean(b.inProgress)) - Number(Boolean(a.inProgress)) || a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? ''))
   return byClient
 }
 
