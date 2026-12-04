@@ -25,7 +25,29 @@ export function PendingTasks({ count }: { count: number | null }) {
   )
 }
 
+/** Punto verde que late: la reunión está pasando ahora. */
+export function LiveDot() {
+  return (
+    <span className="relative flex size-2 shrink-0" aria-hidden="true">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-status-verde opacity-75 motion-reduce:animate-none" />
+      <span className="relative inline-flex size-2 rounded-full bg-status-verde" />
+    </span>
+  )
+}
+
 export function NextMeeting({ meeting }: { meeting: DirectoryRow['nextMeeting'] }) {
+  if (meeting?.inProgress) {
+    return (
+      <span
+        title={`En curso: ${meeting.label}`}
+        className="inline-flex w-fit min-w-0 max-w-64 items-center gap-1.5 whitespace-nowrap rounded-md border border-status-verde/40 bg-status-verde/10 px-1.5 py-0.5 text-xs font-medium text-status-verde"
+      >
+        <LiveDot />
+        <span className="shrink-0 tabular-nums">{`En curso${meeting.time ? ` · ${meeting.time}${meeting.endTime ? `–${meeting.endTime}` : ''}` : ''}`}</span>
+        <span className="truncate">{meeting.label}</span>
+      </span>
+    )
+  }
   return (
     <span
       title={meeting ? meeting.label : 'Sin reuniones en tu Google Calendar ni fechas de onboarding por venir'}

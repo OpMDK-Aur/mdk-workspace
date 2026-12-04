@@ -19,6 +19,7 @@ import { emptyClientActivity, emptyClientConfig, type ControllerConfigData } fro
 import { argentinaDay } from '@/lib/aurelia/calendar'
 import { meetingTime } from '@/lib/aurelia/calendar-meetings'
 import { useAureliaCalendar } from '../use-aurelia-calendar'
+import { useMinuteNow } from '../use-minute-now'
 import { CalendarSyncStatus } from './calendar-sync-status'
 import { DEFAULT_FILTERS, QUICK_VIEWS, buildDirectoryRows, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView } from '@/lib/aurelia/client-directory'
 import { ControllerSourceErrors } from '../controller/controller-sources-notice'
@@ -54,16 +55,20 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const pendingTasks = useMemo(() => (devTasks ? pendingTasksByClient(devTasks) : null), [devTasks])
   const calendar = useAureliaCalendar()
   const calendarReady = calendar.data?.available ? calendar.data : null
+  const now = useMinuteNow()
   const meetingsByClient = useMemo(() => {
     if (!followupReady && !calendarReady) return null
     const extra = (calendarReady?.meetings ?? []).map((meeting) => ({
       clientId: meeting.clientId,
       day: argentinaDay(meeting.start) ?? meeting.start.slice(0, 10),
       time: meetingTime(meeting.start),
+      endTime: meetingTime(meeting.end),
+      start: new Date(meeting.start).toISOString(),
+      end: new Date(meeting.end).toISOString(),
       label: meeting.title,
     }))
-    return upcomingMeetings(followupReady?.followups ?? [], argentinaDay(new Date().toISOString()) ?? '', extra)
-  }, [followupReady, calendarReady])
+    return upcomingMeetings(followupReady?.followups ?? [], argentinaDay(now) ?? '', extra, now)
+  }, [followupReady, calendarReady, now])
 
   const changeHealth = async (row: DirectoryRow, health: ClientHealth | null) => {
     if (!followupReady) {

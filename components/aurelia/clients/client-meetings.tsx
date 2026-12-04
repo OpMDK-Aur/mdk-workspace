@@ -8,26 +8,41 @@ import { meetingTime, type AureliaCalendarMeeting } from '@/lib/aurelia/calendar
 import { formatDay } from '@/lib/aurelia/followup-shared'
 import { cn } from '@/lib/utils'
 import { useAureliaCalendar } from '../use-aurelia-calendar'
+import { useMinuteNow } from '../use-minute-now'
 import { CalendarSyncStatus } from './calendar-sync-status'
+import { LiveDot } from './row-followup'
 
 const MAX_UPCOMING = 5
 
-function MeetingItem({ meeting, past }: { meeting: AureliaCalendarMeeting; past?: boolean }) {
+function MeetingItem({ meeting, past, live }: { meeting: AureliaCalendarMeeting; past?: boolean; live?: boolean }) {
   const day = argentinaDay(meeting.start) ?? meeting.start.slice(0, 10)
   const url = meeting.meetUrl ?? meeting.calendarUrl
   return (
-    <li className="flex items-center gap-3 p-3">
-      <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-md', past ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')} aria-hidden="true">
+    <li className={cn('flex items-center gap-3 p-3', live && 'bg-status-verde/10')}>
+      <span
+        className={cn(
+          'flex size-8 shrink-0 items-center justify-center rounded-md',
+          live ? 'bg-status-verde/15 text-status-verde' : past ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary',
+        )}
+        aria-hidden="true"
+      >
         <CalendarClock className="size-4" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium" title={meeting.title}>{meeting.title}</span>
-        <span className="text-xs capitalize text-muted-foreground tabular-nums">
-          {`${formatDay(day, { weekday: 'short', day: '2-digit', month: 'short' })} · ${meetingTime(meeting.start)}`}
-        </span>
+        {live ? (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-verde tabular-nums">
+            <LiveDot />
+            {`En curso · ${meetingTime(meeting.start)}–${meetingTime(meeting.end)}`}
+          </span>
+        ) : (
+          <span className="text-xs capitalize text-muted-foreground tabular-nums">
+            {`${formatDay(day, { weekday: 'short', day: '2-digit', month: 'short' })} · ${meetingTime(meeting.start)}`}
+          </span>
+        )}
       </div>
       {url && !past && (
-        <Button asChild size="sm" className="h-8 shrink-0 gap-1.5">
+        <Button asChild size="sm" className={cn('h-8 shrink-0 gap-1.5', live && 'bg-status-verde text-background hover:bg-status-verde/90')}>
           <a href={url} target="_blank" rel="noopener noreferrer">
             <Video className="size-4" aria-hidden="true" />
             Entrar
@@ -45,14 +60,16 @@ export function ClientMeetings({ client }: { client: { id: string; name: string 
   const [showPast, setShowPast] = useState(false)
   const [showAll, setShowAll] = useState(false)
 
+  const nowIso = useMinuteNow()
   const { upcoming, past } = useMemo(() => {
-    const now = new Date().toISOString()
+    const now = Date.parse(nowIso)
     const mine = calendar.data?.available ? calendar.data.meetings.filter((meeting) => meeting.clientId === client.id) : []
     return {
-      upcoming: mine.filter((meeting) => meeting.end >= now),
-      past: mine.filter((meeting) => meeting.end < now).reverse(),
+      upcoming: mine.filter((meeting) => Date.parse(meeting.end) > now),
+      past: mine.filter((meeting) => Date.parse(meeting.end) <= now).reverse(),
     }
-  }, [calendar.data, client.id])
+  }, [calendar.data, client.id, nowIso])
+  const isLive = (meeting: AureliaCalendarMeeting) => Date.parse(meeting.start) <= Date.parse(nowIso)
 
   const visibleUpcoming = showAll ? upcoming : upcoming.slice(0, MAX_UPCOMING)
   const ready = calendar.data?.available
@@ -81,7 +98,7 @@ export function ClientMeetings({ client }: { client: { id: string; name: string 
 
       {visibleUpcoming.length > 0 && (
         <ul className="flex flex-col divide-y rounded-lg border bg-card">
-          {visibleUpcoming.map((meeting) => <MeetingItem key={meeting.eventId} meeting={meeting} />)}
+          {visibleUpcoming.map((meeting) => <MeetingItem key={meeting.eventId} meeting={meeting} live={isLive(meeting)} />)}
         </ul>
       )}
       {upcoming.length > MAX_UPCOMING && (
