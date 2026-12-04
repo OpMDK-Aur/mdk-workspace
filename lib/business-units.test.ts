@@ -36,6 +36,15 @@ describe('business units', () => {
     expect(homeForAccess(access)).toBe('/dashboard/conexa')
   })
 
+  it('opens Conectores to every user', () => {
+    for (const units of [['MDK'], ['Aurelia SaaS'], ['Aurelia'], []]) {
+      const access = resolveUnitAccess('Usuario', units)
+      expect(isDashboardPathAllowed('/dashboard/apps', access)).toBe(true)
+      expect(isDashboardPathAllowed('/dashboard/apps/google', access)).toBe(true)
+    }
+    expect(isDashboardPathAllowed('/dashboard/appsx', resolveUnitAccess('Usuario', ['Aurelia SaaS']))).toBe(false)
+  })
+
   it('opens time entries to any unit', () => {
     expect(isDashboardPathAllowed('/dashboard/time', resolveUnitAccess('Usuario', ['Aurelia SaaS']))).toBe(true)
     expect(isDashboardPathAllowed('/dashboard/time', resolveUnitAccess('Usuario', ['MDK']))).toBe(true)
