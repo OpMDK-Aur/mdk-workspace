@@ -17,6 +17,9 @@ import type { AureliaDataset } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
 import { emptyClientActivity, emptyClientConfig, type ControllerConfigData } from '@/lib/aurelia/controller-shared'
 import { argentinaDay } from '@/lib/aurelia/calendar'
+import { meetingTime } from '@/lib/aurelia/calendar-meetings'
+import { useAureliaCalendar } from '../use-aurelia-calendar'
+import { CalendarSyncStatus } from './calendar-sync-status'
 import { DEFAULT_FILTERS, QUICK_VIEWS, buildDirectoryRows, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView } from '@/lib/aurelia/client-directory'
 import { ControllerSourceErrors } from '../controller/controller-sources-notice'
 import { ClientDirectoryFilters } from './client-directory-filters'
@@ -49,10 +52,18 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const followupByClient = useMemo(() => new Map((followupReady?.followups ?? []).map((item) => [item.clientId, item])), [followupReady])
   const devTasks = actions.devReady?.tasks ?? null
   const pendingTasks = useMemo(() => (devTasks ? pendingTasksByClient(devTasks) : null), [devTasks])
-  const meetingsByClient = useMemo(
-    () => (followupReady ? upcomingMeetings(followupReady.followups, argentinaDay(new Date().toISOString()) ?? '') : null),
-    [followupReady],
-  )
+  const calendar = useAureliaCalendar()
+  const calendarReady = calendar.data?.available ? calendar.data : null
+  const meetingsByClient = useMemo(() => {
+    if (!followupReady && !calendarReady) return null
+    const extra = (calendarReady?.meetings ?? []).map((meeting) => ({
+      clientId: meeting.clientId,
+      day: argentinaDay(meeting.start) ?? meeting.start.slice(0, 10),
+      time: meetingTime(meeting.start),
+      label: meeting.title,
+    }))
+    return upcomingMeetings(followupReady?.followups ?? [], argentinaDay(new Date().toISOString()) ?? '', extra)
+  }, [followupReady, calendarReady])
 
   const changeHealth = async (row: DirectoryRow, health: ClientHealth | null) => {
     if (!followupReady) {
@@ -164,6 +175,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
           <span className="font-medium tabular-nums text-foreground">{visible.length}</span> de {rows.length} clientes
         </p>
         <div className="flex items-center gap-1">
+          <CalendarSyncStatus data={calendar.data} loading={calendar.isLoading} validating={calendar.isValidating} onRefresh={() => calendar.mutate()} />
           <DirectoryHelp config={configReady} activity={analysis.activity} analyzing={analysis.analyzing} />
           <ToggleGroup
             type="single"
