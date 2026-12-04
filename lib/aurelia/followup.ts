@@ -6,6 +6,9 @@ import {
   isDevCategory,
   isDevStage,
   isMissingTable,
+  isManualHealth,
+  isSubscriptionState,
+  isOnboardingProcess,
   COMMENTS_MIGRATION_MESSAGE,
   type AureliaDevData,
   type DevComment,
@@ -55,6 +58,11 @@ const toFollowup = (row: Row): OnboardingFollowup => ({
     const nota = row[`encuesta_${index + 1}_nota`]
     return { fecha: str(row[`encuesta_${index + 1}_fecha`]), nota: typeof nota === 'number' ? nota : null }
   }),
+  estadoManual: isManualHealth(row.estado_manual) ? row.estado_manual : null,
+  estadoManualAt: str(row.estado_manual_at),
+  estadoSuscripcion: isSubscriptionState(row.estado_suscripcion) ? row.estado_suscripcion : null,
+  fechaCancelacion: str(row.fecha_cancelacion),
+  procesoOnboarding: isOnboardingProcess(row.proceso_onboarding) ? row.proceso_onboarding : null,
   updatedAt: str(row.updated_at),
 })
 

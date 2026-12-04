@@ -126,8 +126,8 @@ const AVAILABLE_MODULES = [
   { id: 'mapa_servicio', name: 'Mapa de servicio', description: 'Visualización de mapa de servicios' },
   { id: 'nps', name: 'NPS', description: 'Gestión de NPS y satisfacción de clientes' },
   { id: 'facturacion', name: 'Facturacion', description: 'Control de facturación y saldos' },
-  { id: 'colaboradores_accesos', name: 'Colaboradores - Accesos', description: 'Gestión de accesos de colaboradores' },
-  { id: 'colaboradores_metricas', name: 'Colaboradores - Métricas', description: 'Visualización de métricas de colaboradores' },
+  { id: 'colaboradores_accesos', name: 'Usuarios - Accesos', description: 'Gestión de accesos de usuarios' },
+  { id: 'colaboradores_metricas', name: 'Usuarios - Métricas', description: 'Visualización de métricas de usuarios' },
 ]
 
 // Available puestos
@@ -718,7 +718,7 @@ export default function ColaboradoresPage() {
       }
 
       if (rows.length === 0) {
-        toast.error('No se encontraron filas validas para importar. Revisa que los nombres coincidan con los colaboradores y clientes.')
+        toast.error('No se encontraron filas validas para importar. Revisa que los nombres coincidan con los usuarios y clientes.')
         setIsImporting(false)
         return
       }
@@ -750,7 +750,7 @@ export default function ColaboradoresPage() {
       let msg = `${rows.length} filas importadas para ${months[selectedMonth - 1]} ${selectedYear}`
       const warnings: string[] = []
       if (skippedIncomplete > 0) warnings.push(`${skippedIncomplete} filas incompletas omitidas`)
-      if (unmatchedColab.size > 0) warnings.push(`colaboradores sin coincidencia: ${[...unmatchedColab].join(', ')}`)
+      if (unmatchedColab.size > 0) warnings.push(`usuarios sin coincidencia: ${[...unmatchedColab].join(', ')}`)
       if (unmatchedCliente.size > 0) warnings.push(`clientes sin coincidencia: ${[...unmatchedCliente].join(', ')}`)
 
       toast.success(msg)
@@ -770,7 +770,7 @@ export default function ColaboradoresPage() {
 
   const handleAddRow = () => {
     if (colaboradores.length === 0 || clientes.length === 0) {
-      toast.error('No hay colaboradores o clientes disponibles')
+      toast.error('No hay usuarios o clientes disponibles')
       return
     }
 
@@ -1222,8 +1222,8 @@ export default function ColaboradoresPage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Colaboradores</h1>
-          <p className="text-muted-foreground">Gestiona permisos, roles y metricas de los colaboradores</p>
+          <h1 className="text-2xl font-bold">Usuarios</h1>
+          <p className="text-muted-foreground">Gestiona permisos, roles y metricas de los usuarios</p>
         </div>
         <div className="flex items-center gap-3">
           <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'activos' | 'inactivos')}>
@@ -1290,7 +1290,7 @@ export default function ColaboradoresPage() {
                             onClick={() => toggleRolesSort('colaborador')}
                             className="flex items-center gap-1 hover:text-foreground transition-colors"
                           >
-                            Colaborador
+                            Usuario
                             <SortIcon active={rolesSort?.key === 'colaborador'} dir={rolesSort?.dir || 'asc'} />
                           </button>
                         </TableHead>
@@ -1506,10 +1506,10 @@ export default function ColaboradoresPage() {
                 <div className="flex items-center gap-2">
                   <Select value={filterColaborador} onValueChange={setFilterColaborador}>
                     <SelectTrigger className="w-[180px]">
-                      <SelectValue placeholder="Filtrar colaborador" />
+                      <SelectValue placeholder="Filtrar usuario" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">Todos los colaboradores</SelectItem>
+                      <SelectItem value="all">Todos los usuarios</SelectItem>
                       {statusColaboradores.map(c => (
                         <SelectItem key={c.id} value={c.id}>
                           {c.nombre} {c.apellido || ''}
@@ -1567,7 +1567,7 @@ export default function ColaboradoresPage() {
                             onClick={() => toggleMetricasSort('colaborador')}
                             className="flex items-center gap-1 hover:text-foreground transition-colors"
                           >
-                            Colaborador
+                            Usuario
                             <SortIcon active={metricasSort?.key === 'colaborador'} dir={metricasSort?.dir || 'asc'} />
                           </button>
                         </TableHead>

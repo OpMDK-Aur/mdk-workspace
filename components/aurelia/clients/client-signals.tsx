@@ -55,9 +55,9 @@ export function SignalList({ signals }: { signals: ClientSignal[] }) {
   )
 }
 
-export function SignalLegend() {
+export function SignalLegend({ stacked = false }: { stacked?: boolean }) {
   return (
-    <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground" aria-label="Qué significa cada ícono">
+    <ul className={stacked ? 'flex flex-col gap-2.5 text-xs text-muted-foreground' : 'flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground'} aria-label="Qué significa cada ícono">
       {SIGNAL_ORDER.map((key) => (
         <li key={key} className="flex items-center gap-2">
           <SignalIcon signal={{ key }} size="sm" />

@@ -776,7 +776,7 @@ export function HoursControlPanel({
               </div>
             </TooltipTrigger>
             <TooltipContent>
-              <p>Colaboradores dentro del rango</p>
+              <p>Usuarios dentro del rango</p>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -790,7 +790,7 @@ export function HoursControlPanel({
               </div>
             </TooltipTrigger>
             <TooltipContent>
-              <p>Colaboradores cerca del límite</p>
+              <p>Usuarios cerca del límite</p>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -804,7 +804,7 @@ export function HoursControlPanel({
               </div>
             </TooltipTrigger>
             <TooltipContent>
-              <p>Colaboradores fuera de rango</p>
+              <p>Usuarios fuera de rango</p>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -953,7 +953,7 @@ export function HoursControlPanel({
                               {item.cliente.nombre_del_negocio}
                             </CardTitle>
                             <CardDescription>
-                              {item.colaboradores.length} colaborador{item.colaboradores.length !== 1 ? 'es' : ''} asignado{item.colaboradores.length !== 1 ? 's' : ''}
+                              {item.colaboradores.length} usuario{item.colaboradores.length !== 1 ? 's' : ''} asignado{item.colaboradores.length !== 1 ? 's' : ''}
                             </CardDescription>
                           </div>
                         </div>
@@ -970,7 +970,7 @@ export function HoursControlPanel({
 
                       {/* Breakdown by colaborador with progress bars */}
                       <div className="space-y-3">
-                        <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Desglose por Colaborador</h4>
+                        <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Desglose por Usuario</h4>
                         <div className="space-y-2">
                           {item.colaboradores.map((c) => {
                             const pace = calculatePaceStatus(c.asignado, c.minimo, selectedMonth, selectedYear)
