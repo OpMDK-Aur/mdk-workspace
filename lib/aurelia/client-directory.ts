@@ -1,6 +1,6 @@
 import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
-import { STALLED_AFTER_DAYS, daysSince, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
+import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
 import { latestSurvey, type OnboardingFollowup, type Survey } from './followup-shared'
 
@@ -43,7 +43,7 @@ export function onboardingFor(match: OnboardingMatch | null, stages: OnboardingS
   const stageIndex = index >= 0 ? index : null
   const completed = stageIndex !== null && stageIndex === stages.length - 1
   const daysInStage = daysSince(match.stageAt ?? match.updatedAt, now)
-  return { state: completed ? 'completed' : 'in_progress', match, stageIndex, daysInStage, stalled: !completed && (daysInStage ?? 0) >= STALLED_AFTER_DAYS }
+  return { state: completed ? 'completed' : 'in_progress', match, stageIndex, daysInStage, stalled: !completed && !isClosedLost(match.status) && (daysInStage ?? 0) >= STALLED_AFTER_DAYS }
 }
 
 export type DirectoryRow = {
@@ -111,7 +111,7 @@ export type QuickView = 'all' | 'alerts' | 'onboarding' | 'stalled'
 export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryRow) => boolean }[] = [
   { id: 'all', label: 'Todos', test: () => true },
   { id: 'alerts', label: 'Con alertas', test: (row) => row.health !== 'ok' },
-  { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' },
+  { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
   { id: 'stalled', label: 'Onboarding trabado', test: (row) => row.onboarding.stalled },
 ]
 export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)

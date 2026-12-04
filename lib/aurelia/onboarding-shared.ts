@@ -13,8 +13,16 @@ export type OnboardingOpportunity = {
   stageAt: string | null
   createdAt: string | null
   updatedAt: string | null
+  /** Estado de la oportunidad en el CRM (open, won, lost, abandoned...). */
+  status: string | null
   contact: { id: string | null; name: string | null; email: string | null; phone: string | null }
 }
+
+const STATUS_LABELS: Record<string, string> = { open: 'Abierta', won: 'Ganada', lost: 'Perdida', abandoned: 'Abandonada' }
+
+export const opportunityStatusLabel = (status: string | null) => (status ? STATUS_LABELS[status.toLowerCase()] ?? status : null)
+/** Perdida o abandonada: el onboarding no avanza, así que no se marca como trabado. */
+export const isClosedLost = (status: string | null) => status?.toLowerCase() === 'lost' || status?.toLowerCase() === 'abandoned'
 
 export type AureliaOnboardingData =
   | { available: false; message: string }
