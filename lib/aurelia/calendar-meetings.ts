@@ -39,10 +39,10 @@ const linkFields = (meeting: CalendarMeeting) => ({
 })
 
 /**
- * Vincula cada reunión con un cliente: primero por el email de algún invitado
- * (es lo más seguro) y, si no, por el nombre del cliente en el título, con la
- * misma coincidencia tolerante que las minutas (tildes, "SRL", errores de
- * tipeo). Las que no coinciden con ningún cliente quedan en `unlinked`.
+ * Vincula cada reunión con un cliente: primero por el nombre del cliente en el
+ * título, con la misma coincidencia tolerante que las minutas (tildes, "SRL",
+ * errores de tipeo), y si el título no nombra a nadie, por el email de algún
+ * invitado. Las que no coinciden con ningún cliente quedan en `unlinked`.
  */
 export function matchCalendarMeetings(events: GoogleCalendarEvent[], clients: ClientIdentity[]) {
   const byEmail = new Map<string, ClientIdentity>()
@@ -57,10 +57,10 @@ export function matchCalendarMeetings(events: GoogleCalendarEvent[], clients: Cl
   for (const event of events) {
     const meeting = toCalendarMeeting(event)
     if (!meeting) continue
-    const guest = (event.attendees ?? []).filter((attendee) => !attendee.self && !attendee.resource).map((attendee) => byEmail.get(normalizeEmail(attendee.email) ?? '')).find(Boolean)
-    const byTitle = guest ? null : matchTitle(stripMeetingPrefix(meeting.title)) ?? matchTitle(meeting.title)
-    const clientId = guest?.id ?? byTitle?.clientId
-    if (clientId) meetings.push({ clientId, ...linkFields(meeting), matchedBy: guest ? 'email' : 'title' })
+    const byTitle = matchTitle(stripMeetingPrefix(meeting.title)) ?? matchTitle(meeting.title)
+    const guest = byTitle ? null : (event.attendees ?? []).filter((attendee) => !attendee.self && !attendee.resource).map((attendee) => byEmail.get(normalizeEmail(attendee.email) ?? '')).find(Boolean)
+    const clientId = byTitle?.clientId ?? guest?.id
+    if (clientId) meetings.push({ clientId, ...linkFields(meeting), matchedBy: byTitle ? 'title' : 'email' })
     else unlinked.push(linkFields(meeting))
   }
   const byStart = (a: { start: string }, b: { start: string }) => a.start.localeCompare(b.start)
