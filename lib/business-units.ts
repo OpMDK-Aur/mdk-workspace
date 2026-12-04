@@ -24,7 +24,8 @@ export function resolveUnitAccess(roleName: string | null | undefined, unidades:
   return { mdk: units.includes('MDK'), aurelia: units.includes(AURELIA_SAAS_UNIT) }
 }
 
-const SHARED_PATHS = ['/dashboard/perfil']
+/** Páginas para todos los usuarios, tengan la unidad que tengan. */
+const SHARED_PATHS = ['/dashboard/perfil', '/dashboard/apps']
 /** Páginas de cualquier unidad: cada una muestra solo lo de las unidades del usuario. */
 export const TIME_ENTRIES_PATH = '/dashboard/time'
 const ANY_UNIT_PATHS = [TIME_ENTRIES_PATH]
