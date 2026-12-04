@@ -2,16 +2,22 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import type { AureliaClient } from '@/lib/aurelia/metrics'
 import { CALENDAR_EVENT_TYPES, argentinaDay, buildCalendarEvents, monthGrid, type CalendarEvent, type CalendarEventType } from '@/lib/aurelia/calendar'
+import type { AureliaCalendarMeeting } from '@/lib/aurelia/calendar-meetings'
+import type { OnboardingFollowup } from '@/lib/aurelia/followup-shared'
+import { useAureliaCalendar } from '../use-aurelia-calendar'
 import { useAureliaFollowup } from '../use-aurelia-followup'
+import { CalendarSyncStatus } from './calendar-sync-status'
 import { clientHref } from './client-directory-table'
 
+const EMPTY_FOLLOWUPS: OnboardingFollowup[] = []
+const EMPTY_MEETINGS: AureliaCalendarMeeting[] = []
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const MAX_PER_DAY = 3
 const DOT: Record<CalendarEventType, string> = Object.fromEntries(CALENDAR_EVENT_TYPES.map((type) => [type.id, type.dot])) as Record<CalendarEventType, string>
@@ -28,9 +34,10 @@ function EventRow({ event, onOpen }: { event: CalendarEvent; onOpen: (id: string
       type="button"
       onClick={() => onOpen(event.clientId)}
       className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      title={`${LABEL[event.type]}${event.detail ? ` (${event.detail})` : ''}: ${event.clientName}`}
+      title={`${LABEL[event.type]}${event.time ? ` ${event.time}` : ''}${event.detail ? ` (${event.detail})` : ''}: ${event.clientName}`}
     >
       <span className={cn('size-2 shrink-0 rounded-full', DOT[event.type])} aria-hidden="true" />
+      {event.time && <span className="shrink-0 tabular-nums text-muted-foreground">{event.time}</span>}
       <span className="truncate text-foreground">{event.clientName}</span>
       <span className="sr-only">{`${LABEL[event.type]}${event.detail ? `, ${event.detail}` : ''}`}</span>
     </button>
@@ -43,10 +50,19 @@ function DayEventList({ events, onOpen }: { events: CalendarEvent[]; onOpen: (id
       {events.map((event, index) => (
         <li key={`${event.type}-${event.clientId}-${index}`} className="flex items-center gap-2 text-sm">
           <span className={cn('size-2 shrink-0 rounded-full', DOT[event.type])} aria-hidden="true" />
+          {event.time && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{event.time}</span>}
           <button type="button" onClick={() => onOpen(event.clientId)} className="min-w-0 truncate text-left font-medium text-foreground hover:underline">
             {event.clientName}
           </button>
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{event.detail ?? LABEL[event.type]}</span>
+          {event.url ? (
+            <a href={event.url} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex min-w-0 max-w-40 items-center gap-1 text-xs text-primary hover:underline" title={`Abrir: ${event.detail ?? 'reunión'}`}>
+              <span className="truncate">{event.detail ?? LABEL[event.type]}</span>
+              <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+              <span className="sr-only">(se abre en otra pestaña)</span>
+            </a>
+          ) : (
+            <span className="ml-auto min-w-0 max-w-40 truncate text-xs text-muted-foreground">{event.detail ?? LABEL[event.type]}</span>
+          )}
         </li>
       ))}
     </ul>
@@ -60,8 +76,10 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
   const [cursor, setCursor] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) - 1 }))
   const [hidden, setHidden] = useState<Set<CalendarEventType>>(() => new Set(['registro']))
 
-  const followups = followup.data?.available ? followup.data.followups : []
-  const events = useMemo(() => buildCalendarEvents(clients, followups), [clients, followups])
+  const calendar = useAureliaCalendar()
+  const followups = followup.data?.available ? followup.data.followups : EMPTY_FOLLOWUPS
+  const meetings = calendar.data?.available ? calendar.data.meetings : EMPTY_MEETINGS
+  const events = useMemo(() => buildCalendarEvents(clients, followups, meetings), [clients, followups, meetings])
 
   const monthKey = `${cursor.year}-${String(cursor.month + 1).padStart(2, '0')}`
   const weeks = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor])
@@ -111,8 +129,11 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
             Hoy
           </Button>
         </div>
-        {followup.isLoading && <p className="text-xs text-muted-foreground" role="status">Cargando fechas de onboarding...</p>}
-        {followup.data && !followup.data.available && <p className="text-xs text-muted-foreground">{`Sin fechas de onboarding: ${followup.data.message}`}</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          {followup.isLoading && <p className="text-xs text-muted-foreground" role="status">Cargando fechas de onboarding...</p>}
+          {followup.data && !followup.data.available && <p className="text-xs text-muted-foreground">{`Sin fechas de onboarding: ${followup.data.message}`}</p>}
+          <CalendarSyncStatus data={calendar.data} loading={calendar.isLoading} validating={calendar.isValidating} onRefresh={() => calendar.mutate()} />
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Tipos de evento">

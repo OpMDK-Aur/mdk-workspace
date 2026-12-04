@@ -1,3 +1,4 @@
+import { meetingTime, type AureliaCalendarMeeting } from './calendar-meetings'
 import type { OnboardingFollowup } from './followup-shared'
 import { clientPaidFrom, isInternalAccount, type AureliaClient } from './metrics'
 
@@ -9,6 +10,7 @@ export const CALENDAR_EVENT_TYPES = [
   { id: 'reunion', label: 'Primera reunión', dot: 'bg-chart-1' },
   { id: 'cierre', label: 'Cierre de onboarding', dot: 'bg-chart-3' },
   { id: 'nps', label: 'Encuesta NPS', dot: 'bg-chart-5' },
+  { id: 'calendario', label: 'Reunión con cliente', dot: 'bg-primary' },
 ] as const
 
 export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number]['id']
@@ -19,8 +21,12 @@ export type CalendarEvent = {
   type: CalendarEventType
   clientId: string
   clientName: string
-  /** Detalle corto: "Alta", "Activación", "Encuesta 2 · nota 9". */
+  /** Detalle corto: "Alta", "Activación", "Encuesta 2 · nota 9" o el título de la reunión. */
   detail: string | null
+  /** Hora argentina ("15:30"); solo en las reuniones del Google Calendar. */
+  time?: string
+  /** Link de la videollamada o del evento; solo en las reuniones del Google Calendar. */
+  url?: string | null
 }
 
 const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -33,8 +39,8 @@ export function argentinaDay(value: string | null): string | null {
   return Number.isNaN(date.getTime()) ? null : dayFormatter.format(date)
 }
 
-/** Eventos de cada cliente: fechas del CRM y del seguimiento de onboarding. */
-export function buildCalendarEvents(clients: AureliaClient[], followups: OnboardingFollowup[] = []): CalendarEvent[] {
+/** Eventos de cada cliente: fechas del CRM, del seguimiento de onboarding y reuniones del Google Calendar. */
+export function buildCalendarEvents(clients: AureliaClient[], followups: OnboardingFollowup[] = [], meetings: AureliaCalendarMeeting[] = []): CalendarEvent[] {
   const events: CalendarEvent[] = []
   const names = new Map<string, string>()
   const push = (type: CalendarEventType, value: string | null, clientId: string, clientName: string, detail: string | null = null) => {
@@ -64,7 +70,14 @@ export function buildCalendarEvents(clients: AureliaClient[], followups: Onboard
     })
   }
 
-  return events.sort((a, b) => a.day.localeCompare(b.day) || a.clientName.localeCompare(b.clientName, 'es'))
+  for (const meeting of meetings) {
+    const name = names.get(meeting.clientId)
+    const day = argentinaDay(meeting.start)
+    if (!name || !day) continue
+    events.push({ day, type: 'calendario', clientId: meeting.clientId, clientName: name, detail: meeting.title, time: meetingTime(meeting.start), url: meeting.meetUrl ?? meeting.calendarUrl })
+  }
+
+  return events.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? '') || a.clientName.localeCompare(b.clientName, 'es'))
 }
 
 /** Semanas (lunes a domingo) que cubren el mes; cada día es YYYY-MM-DD y `inMonth` marca los del mes. */
