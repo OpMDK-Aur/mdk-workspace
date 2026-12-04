@@ -10,6 +10,7 @@ import { formatDate } from '@/lib/aurelia/metrics'
 import { DEV_STAGES, type DevTask, type OnboardingFollowup, type OnboardingObservation, type TeamMember } from '@/lib/aurelia/followup-shared'
 import { CommentBody } from '@/components/aurelia/comments/comment-body'
 import { CommentEditor } from '@/components/aurelia/comments/comment-editor'
+import { FollowupDateField } from '@/components/aurelia/followup-inline-cells'
 import type { ClientActions } from './use-client-actions'
 
 const EMPTY_TEAM: TeamMember[] = []
@@ -20,23 +21,26 @@ type Item =
 
 const stageLabel = (etapa: DevTask['etapa']) => DEV_STAGES.find((stage) => stage.id === etapa)?.label ?? etapa
 
-function FollowupFacts({ followup, onEdit }: { followup: OnboardingFollowup | undefined; onEdit: (() => void) | null }) {
+const DATE_HINT = 'Por ahora se carga a mano; más adelante se sincroniza con el calendario.'
+
+function FollowupFacts({ client, followup, onChanged }: { client: { id: string; name: string }; followup: OnboardingFollowup | undefined; onChanged: () => Promise<unknown> }) {
   return (
-    <div className="flex items-end justify-between gap-3 rounded-lg border p-3">
+    <div className="flex items-center gap-3 rounded-lg border p-3">
+      <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <dl className="flex flex-wrap gap-x-6 gap-y-2">
         <div className="flex flex-col gap-0.5">
           <dt className="text-xs text-muted-foreground">Primera reunión</dt>
-          <dd className="text-sm font-medium tabular-nums">{formatDate(followup?.primeraReunion ?? null)}</dd>
+          <dd className="font-medium tabular-nums">
+            <FollowupDateField label="Primera reunión" hint={DATE_HINT} field="primeraReunion" value={followup?.primeraReunion ?? null} client={client} followup={followup} disabledReason={null} onChanged={onChanged} className="-mx-1.5" />
+          </dd>
         </div>
         <div className="flex flex-col gap-0.5">
           <dt className="text-xs text-muted-foreground">Cierre de onboarding</dt>
-          <dd className="text-sm font-medium tabular-nums">{formatDate(followup?.cierreOnboarding ?? null)}</dd>
+          <dd className="font-medium tabular-nums">
+            <FollowupDateField label="Cierre de onboarding" hint={DATE_HINT} field="cierreOnboarding" value={followup?.cierreOnboarding ?? null} min={followup?.primeraReunion} client={client} followup={followup} disabledReason={null} onChanged={onChanged} className="-mx-1.5" />
+          </dd>
         </div>
       </dl>
-      <Button variant="ghost" size="sm" onClick={() => onEdit?.()} disabled={!onEdit}>
-        <CalendarDays className="size-4" aria-hidden="true" />
-        Editar fechas
-      </Button>
     </div>
   )
 }
@@ -143,7 +147,7 @@ export function ClientProfileFollowup({ client, actions }: { client: { id: strin
         <p key={data.message} className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{data.message}</p>
       ))}
 
-      {followupReady && <FollowupFacts followup={actions.followupByClient.get(client.id)} onEdit={actions.openFollowup ? () => actions.openFollowup?.(client) : null} />}
+      {followupReady && <FollowupFacts client={client} followup={actions.followupByClient.get(client.id)} onChanged={() => followup.mutate()} />}
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Cargando seguimiento…</p>

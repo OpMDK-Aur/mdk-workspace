@@ -62,7 +62,10 @@ export function FollowupInlineCells({ client, followup, disabledReason, onChange
   )
 }
 
-function DateCell({ label, hint, value, field, client, followup, disabledReason, onChanged }: Props & { label: string; hint: string; value: string | null; field: 'primeraReunion' | 'cierreOnboarding' }) {
+const DateCell = FollowupDateField
+
+/** Fecha del seguimiento editable con un clic (lista de onboarding y ficha del cliente). */
+export function FollowupDateField({ label, hint, value, field, client, followup, disabledReason, onChanged, min, className }: Props & { label: string; hint: string; value: string | null; field: 'primeraReunion' | 'cierreOnboarding'; min?: string | null; className?: string }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value ?? '')
   const { pending, save } = useSave(client, followup, onChanged)
@@ -75,7 +78,7 @@ function DateCell({ label, hint, value, field, client, followup, disabledReason,
           type="button"
           disabled={Boolean(disabledReason)}
           title={disabledReason ?? `Editar ${label.toLowerCase()}`}
-          className={cn('group inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60', !value && 'text-muted-foreground')}
+          className={cn('group inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60', !value && 'text-muted-foreground', className)}
         >
           {value ? formatDay(value) : 'Cargar'}
           <Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-60" aria-hidden="true" />
@@ -86,7 +89,7 @@ function DateCell({ label, hint, value, field, client, followup, disabledReason,
         <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); apply(draft || null) }}>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${field}-${client.id}`}>{label}</Label>
-            <Input id={`${field}-${client.id}`} type="date" value={draft} onChange={(event) => setDraft(event.target.value)} autoFocus />
+            <Input id={`${field}-${client.id}`} type="date" value={draft} min={min ?? undefined} onChange={(event) => setDraft(event.target.value)} autoFocus />
             <p className="text-xs text-muted-foreground">{hint}</p>
           </div>
           <div className="flex justify-between gap-2">
