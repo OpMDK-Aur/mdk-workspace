@@ -25,6 +25,7 @@ import {
   type PeriodKey,
 } from '@/lib/aurelia/metrics'
 import { secondsByClient, todayInArgentina } from '@/lib/aurelia/time-shared'
+import { AureliaAdsCards } from './aurelia-ads-cards'
 import { AureliaKpiSheet } from './aurelia-kpi-sheet'
 import { AureliaClientSheet } from './aurelia-client-sheet'
 import { AureliaTimeSummary } from './aurelia-time-summary'
@@ -152,6 +153,12 @@ export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
       )}
 
       <AureliaKpiGrid current={computed.current} previous={computed.previous} snapshot={computed.snapshot} currency={dataset.currency} periodLabel={periodLabel} onSelect={setSelectedKpi} />
+
+      <AureliaAdsCards
+        since={todayInArgentina(computed.range.start)}
+        until={todayInArgentina(new Date(computed.range.end.getTime() - 1))}
+        periodLabel={periodLabel}
+      />
 
       <AureliaOnboardingKpis clients={clients} />
 
