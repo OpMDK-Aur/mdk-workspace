@@ -16,7 +16,8 @@ import type { RowActions } from './client-directory-table'
 import type { AureliaDataset } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
 import { emptyClientActivity, emptyClientConfig, type ControllerConfigData } from '@/lib/aurelia/controller-shared'
-import { DEFAULT_FILTERS, QUICK_VIEWS, buildDirectoryRows, matchesFilters, sortRows, type DirectoryFilters, type QuickView } from '@/lib/aurelia/client-directory'
+import { argentinaDay } from '@/lib/aurelia/calendar'
+import { DEFAULT_FILTERS, QUICK_VIEWS, buildDirectoryRows, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView } from '@/lib/aurelia/client-directory'
 import { ControllerSourceErrors } from '../controller/controller-sources-notice'
 import { ClientDirectoryFilters } from './client-directory-filters'
 import { ClientDirectoryTable } from './client-directory-table'
@@ -46,6 +47,12 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const configReady = 'byClient' in config ? config : null
   const followupReady = followup.data?.available ? followup.data : null
   const followupByClient = useMemo(() => new Map((followupReady?.followups ?? []).map((item) => [item.clientId, item])), [followupReady])
+  const devTasks = actions.devReady?.tasks ?? null
+  const pendingTasks = useMemo(() => (devTasks ? pendingTasksByClient(devTasks) : null), [devTasks])
+  const meetingsByClient = useMemo(
+    () => (followupReady ? upcomingMeetings(followupReady.followups, argentinaDay(new Date().toISOString()) ?? '') : null),
+    [followupReady],
+  )
 
   const changeHealth = async (row: DirectoryRow, health: ClientHealth | null) => {
     if (!followupReady) {
@@ -89,8 +96,10 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         emptyConfig: emptyClientConfig,
         emptyActivity: emptyClientActivity,
         followupByClient,
+        pendingTasks,
+        meetingsByClient,
       }),
-    [dataset.clients, onboarding, configReady, analysis.ready, followupByClient],
+    [dataset.clients, onboarding, configReady, analysis.ready, followupByClient, pendingTasks, meetingsByClient],
   )
 
   const filtered = useMemo(() => rows.filter((row) => matchesFilters(row, deferredFilters)), [rows, deferredFilters])

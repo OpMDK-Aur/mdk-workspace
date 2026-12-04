@@ -2,7 +2,7 @@ import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
 import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
-import { latestSurvey, type OnboardingFollowup, type OnboardingProcess, type Survey } from './followup-shared'
+import { derivedSubscriptionState, latestSurvey, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
 
 export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
 export type ClientSignal = { key: SignalKey; count: number | null }
@@ -61,6 +61,44 @@ export type DirectoryRow = {
   nps: (Survey & { index: number }) | null
   /** VPO / NPO; null si todavía no se marcó. */
   process: OnboardingProcess | null
+  /** Estado de suscripción: el elegido por el equipo o, si no hay, el derivado de Aurelia. */
+  subscription: { state: SubscriptionState; manual: boolean }
+  /** Tareas del cliente que no llegaron a Resolución / Producción; null si no se cargaron. */
+  pendingTasks: number | null
+  /** Próxima reunión programada (hoy o después); null si no hay. */
+  nextMeeting: UpcomingMeeting | null
+}
+
+export type UpcomingMeeting = { day: string; label: string }
+
+/**
+ * Reuniones futuras por cliente. Hoy salen de las fechas del seguimiento
+ * (primera reunión y cierre); cuando se sincronice el calendario, sus eventos
+ * se suman acá y el resto de la app no cambia.
+ */
+export function upcomingMeetings(followups: OnboardingFollowup[], today: string, extra: Array<UpcomingMeeting & { clientId: string }> = []) {
+  const byClient = new Map<string, UpcomingMeeting[]>()
+  const add = (clientId: string, meeting: UpcomingMeeting) => {
+    if (meeting.day < today) return
+    byClient.set(clientId, [...(byClient.get(clientId) ?? []), meeting])
+  }
+  for (const followup of followups) {
+    if (followup.primeraReunion) add(followup.clientId, { day: followup.primeraReunion.slice(0, 10), label: 'Primera reunión' })
+    if (followup.cierreOnboarding) add(followup.clientId, { day: followup.cierreOnboarding.slice(0, 10), label: 'Cierre de onboarding' })
+  }
+  for (const { clientId, ...meeting } of extra) add(clientId, meeting)
+  for (const list of byClient.values()) list.sort((a, b) => a.day.localeCompare(b.day))
+  return byClient
+}
+
+/** Cantidad de tareas abiertas (no en Resolución / Producción) por cliente. */
+export function pendingTasksByClient(tasks: Array<{ clientId: string | null; etapa: string }>) {
+  const counts = new Map<string, number>()
+  for (const task of tasks) {
+    if (!task.clientId || task.etapa === 'produccion') continue
+    counts.set(task.clientId, (counts.get(task.clientId) ?? 0) + 1)
+  }
+  return counts
 }
 
 export function buildDirectoryRows({
@@ -72,6 +110,8 @@ export function buildDirectoryRows({
   emptyConfig,
   emptyActivity,
   followupByClient = null,
+  pendingTasks = null,
+  meetingsByClient = null,
   now = Date.now(),
 }: {
   clients: AureliaClient[]
@@ -82,6 +122,8 @@ export function buildDirectoryRows({
   emptyConfig: () => ClientConfig
   emptyActivity: () => ClientActivity
   followupByClient?: Map<string, OnboardingFollowup> | null
+  pendingTasks?: Map<string, number> | null
+  meetingsByClient?: Map<string, UpcomingMeeting[]> | null
   now?: number
 }): DirectoryRow[] {
   const visible = clients.filter((client) => !isInternalAccount(client))
@@ -106,6 +148,9 @@ export function buildDirectoryRows({
       onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
       nps: latestSurvey(followup),
       process: followup?.procesoOnboarding ?? null,
+      subscription: { state: followup?.estadoSuscripcion ?? derivedSubscriptionState(client.status), manual: Boolean(followup?.estadoSuscripcion) },
+      pendingTasks: pendingTasks ? pendingTasks.get(client.id) ?? 0 : null,
+      nextMeeting: meetingsByClient?.get(client.id)?.[0] ?? null,
     }
   })
 }

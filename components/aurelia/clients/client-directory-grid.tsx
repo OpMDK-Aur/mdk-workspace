@@ -2,12 +2,13 @@
 
 import Link from 'next/link'
 import { ListPlus, MessageSquarePlus, Play, Square } from 'lucide-react'
-import { STATUS_LABELS, formatMoney } from '@/lib/aurelia/metrics'
+import { formatMoney } from '@/lib/aurelia/metrics'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { DirectoryRow } from '@/lib/aurelia/client-directory'
 import { cn } from '@/lib/utils'
 import { ClientHealthControl, LatestNps } from './client-health-control'
 import { OnboardingProcessBadge } from './onboarding-process'
+import { RowFollowup, SubscriptionBadge } from './row-followup'
 import { QuickAction, clientHref, type RowActions } from './client-directory-table'
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
@@ -37,8 +38,8 @@ export function ClientDirectoryGrid({ rows, stages, currency, actions, configLoa
                 <span className="truncate text-xs text-muted-foreground">
                   {client.planName ?? 'Sin plan'}
                   {client.planMonthlyPrice ? ` · ${formatMoney(client.planMonthlyPrice, currency)} / mes` : ''}
-                  {client.status !== 'active' ? ` · ${STATUS_LABELS[client.status]}` : ''}
                 </span>
+                <SubscriptionBadge subscription={row.subscription} className="mt-1.5" />
               </div>
               <div className="relative z-10 shrink-0">
                 <LatestNps nps={row.nps} compact />
@@ -51,6 +52,8 @@ export function ClientDirectoryGrid({ rows, stages, currency, actions, configLoa
                 <OnboardingProgress onboarding={row.onboarding} stages={stages} />
               </div>
             </div>
+
+            <RowFollowup row={row} />
 
             <div className="relative z-10 mt-auto flex items-center justify-between gap-2 border-t pt-2">
               <div className="flex min-w-0 items-center gap-2">
