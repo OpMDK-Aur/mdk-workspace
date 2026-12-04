@@ -32,14 +32,15 @@ export type MetaAction = { action_type: string; value: string }
  * así que de cada grupo se toma el mayor valor en lugar de sumarlos.
  */
 const META_CONVERSION_GROUPS: Array<{ name: string; types: string[] }> = [
-  { name: 'Leads', types: ['lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead'] },
+  { name: 'Leads', types: ['lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead', 'onsite_web_lead', 'lead_total', 'lead_website'] },
+  { name: 'Programaciones', types: ['schedule_total', 'schedule_website', 'offsite_conversion.fb_pixel_schedule', 'omni_schedule'] },
   { name: 'Conversaciones iniciadas', types: ['onsite_conversion.messaging_conversation_started_7d', 'messaging_conversation_started'] },
-  { name: 'Registros completados', types: ['complete_registration', 'omni_complete_registration', 'offsite_conversion.fb_pixel_complete_registration'] },
-  { name: 'Inicios de prueba', types: ['start_trial', 'omni_start_trial', 'offsite_conversion.fb_pixel_start_trial'] },
-  { name: 'Suscripciones', types: ['subscribe', 'omni_subscribe', 'offsite_conversion.fb_pixel_subscribe'] },
+  { name: 'Registros completados', types: ['complete_registration', 'omni_complete_registration', 'offsite_conversion.fb_pixel_complete_registration', 'complete_registration_total', 'complete_registration_website'] },
+  { name: 'Inicios de prueba', types: ['start_trial', 'omni_start_trial', 'offsite_conversion.fb_pixel_start_trial', 'start_trial_total', 'start_trial_website'] },
+  { name: 'Suscripciones', types: ['subscribe', 'omni_subscribe', 'offsite_conversion.fb_pixel_subscribe', 'subscribe_total', 'subscribe_website'] },
   { name: 'Compras', types: ['purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase'] },
-  { name: 'Contactos', types: ['contact', 'omni_contact', 'offsite_conversion.fb_pixel_contact'] },
-  { name: 'Solicitudes enviadas', types: ['submit_application', 'omni_submit_application', 'offsite_conversion.fb_pixel_submit_application'] },
+  { name: 'Contactos', types: ['contact', 'omni_contact', 'offsite_conversion.fb_pixel_contact', 'contact_total', 'contact_website'] },
+  { name: 'Solicitudes enviadas', types: ['submit_application', 'omni_submit_application', 'offsite_conversion.fb_pixel_submit_application', 'submit_application_total', 'submit_application_website'] },
 ]
 
 const CUSTOM_PREFIX = 'offsite_conversion.custom.'
@@ -81,5 +82,8 @@ export function totalSpend(spend: Record<AdsPlatform, PlatformSpend | null>): { 
   if (currencies.size !== 1 || currencies.has(null)) return null
   return { amount: platforms.reduce((sum, item) => sum + item.spend, 0), currency: platforms[0].currency as string }
 }
+
+/** IDs sin repetir según su forma normalizada (devuelve la forma normalizada). */
+export const uniqueIds = (ids: string[], normalize: (id: string) => string) => [...new Set(ids.map((id) => normalize(id.trim())).filter(Boolean))]
 
 export const isIsoDate = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))

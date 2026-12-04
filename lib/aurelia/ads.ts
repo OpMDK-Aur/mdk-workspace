@@ -5,6 +5,7 @@ import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import {
   PLATFORM_LABEL,
   customConversionId,
+  uniqueIds,
   mergeConversions,
   metaConversions,
   type AdsPlatform,
@@ -50,10 +51,11 @@ async function metaAccount(rawId: string, since: string, until: string): Promise
   try {
     const [account, insights] = await Promise.all([
       metaJson(id, { fields: 'currency' }),
-      metaJson(`${id}/insights`, { level: 'account', fields: 'spend,actions', time_range: JSON.stringify({ since, until }) }),
+      metaJson(`${id}/insights`, { level: 'account', fields: 'spend,actions,conversions', time_range: JSON.stringify({ since, until }) }),
     ])
     const row = insights.data?.[0] ?? {}
-    const actions: MetaAction[] = row.actions ?? []
+    // Algunas conversiones (p. ej. programaciones en el sitio) vienen solo en `conversions`.
+    const actions: MetaAction[] = [...(row.actions ?? []), ...(row.conversions ?? [])]
     const customNames = new Map<string, string>()
     if (actions.some((action) => customConversionId(action.action_type))) {
       const custom = await metaJson(`${id}/customconversions`, { fields: 'id,name', limit: '200' }).catch(() => null)
@@ -120,9 +122,10 @@ export async function getAureliaAds(since: string, until: string): Promise<Aurel
   }
 
   const [client] = clients
+  // La misma cuenta puede estar cargada como `act_123` y `123` (o con y sin guiones): se cuenta una vez.
   const ids: Record<AdsPlatform, string[]> = {
-    meta: parseIds(client.meta_ads_account_id, client.meta_ads_account_ids),
-    google: parseIds(client.google_ads_customer_id, client.google_ads_customer_ids),
+    meta: uniqueIds(parseIds(client.meta_ads_account_id, client.meta_ads_account_ids), (id) => id.replace(/^act_/, '')),
+    google: uniqueIds(parseIds(client.google_ads_customer_id, client.google_ads_customer_ids), (id) => id.replace(/-/g, '')),
   }
   if (ids.meta.length === 0 && ids.google.length === 0) {
     return { available: false, message: `El cliente "${client.nombre_del_negocio}" no tiene cuentas de ${PLATFORM_LABEL.meta} ni de ${PLATFORM_LABEL.google} cargadas.` }
