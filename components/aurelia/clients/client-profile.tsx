@@ -21,6 +21,7 @@ import { ClientProfileFollowup, OnboardingDates } from './client-profile-followu
 import { ClientSurveys } from './client-surveys'
 import { ClientProfileSummary } from './client-profile-summary'
 import { ClientTranscripts } from './client-transcripts'
+import { ClientMeetings } from './client-meetings'
 import { useMessageAnalysis } from './message-analysis'
 import { useClientActions } from './use-client-actions'
 import { SUBSCRIPTION_TONE, SubscriptionStateFields, effectiveSubscription } from './subscription-state'
@@ -156,6 +157,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
         <aside aria-label={`Comentarios de ${client.name}${commentCount + taskCount > 0 ? ` (${commentCount + taskCount})` : ''}`}>
           <div className="flex flex-col gap-8">
             <ClientProfileFollowup client={target} actions={actions} />
+            <ClientMeetings client={target} />
             <ClientTranscripts client={target} />
           </div>
         </aside>
