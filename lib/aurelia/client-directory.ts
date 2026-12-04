@@ -69,12 +69,12 @@ export type DirectoryRow = {
   nextMeeting: UpcomingMeeting | null
 }
 
-export type UpcomingMeeting = { day: string; label: string }
+/** `time` (hora argentina) solo viene en las reuniones del calendario. */
+export type UpcomingMeeting = { day: string; label: string; time?: string | null }
 
 /**
- * Reuniones futuras por cliente. Hoy salen de las fechas del seguimiento
- * (primera reunión y cierre); cuando se sincronice el calendario, sus eventos
- * se suman acá y el resto de la app no cambia.
+ * Reuniones futuras por cliente: las fechas del seguimiento (primera reunión y
+ * cierre) más, en `extra`, las del Google Calendar conectado.
  */
 export function upcomingMeetings(followups: OnboardingFollowup[], today: string, extra: Array<UpcomingMeeting & { clientId: string }> = []) {
   const byClient = new Map<string, UpcomingMeeting[]>()
@@ -87,7 +87,7 @@ export function upcomingMeetings(followups: OnboardingFollowup[], today: string,
     if (followup.cierreOnboarding) add(followup.clientId, { day: followup.cierreOnboarding.slice(0, 10), label: 'Cierre de onboarding' })
   }
   for (const { clientId, ...meeting } of extra) add(clientId, meeting)
-  for (const list of byClient.values()) list.sort((a, b) => a.day.localeCompare(b.day))
+  for (const list of byClient.values()) list.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? ''))
   return byClient
 }
 
