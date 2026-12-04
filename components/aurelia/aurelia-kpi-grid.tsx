@@ -68,7 +68,7 @@ function MrrMovement({ current, previous, money }: { current: PeriodMetrics; pre
   )
 }
 
-function KpiCard({ kpi, label, value, hint, trend, emphasis, className, children, onSelect }: { kpi: KpiKey; label: string; value: string; hint: string; trend?: Trend; emphasis?: boolean; className?: string; children?: ReactNode; onSelect: () => void }) {
+function KpiCard({ kpi, label, value, hint, note, trend, emphasis, className, children, onSelect }: { kpi: KpiKey; label: string; value: string; hint: string; note?: string; trend?: Trend; emphasis?: boolean; className?: string; children?: ReactNode; onSelect: () => void }) {
   const direction = trend ? Math.sign(trend.delta) : 0
   const positive = trend ? (direction > 0) === trend.goodWhenUp : false
   const TrendIcon = direction > 0 ? ArrowUpRight : direction < 0 ? ArrowDownRight : Minus
@@ -82,6 +82,7 @@ function KpiCard({ kpi, label, value, hint, trend, emphasis, className, children
             <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
           </div>
           <p className={cn('text-2xl font-semibold tabular-nums tracking-tight', emphasis && 'text-primary')}>{value}</p>
+          {note && <span className="w-fit rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">{note}</span>}
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {trend && (
               <span className={cn('inline-flex items-center gap-0.5 font-medium tabular-nums', direction === 0 ? 'text-muted-foreground' : positive ? 'text-chart-2' : 'text-destructive')}>
@@ -120,8 +121,8 @@ export function AureliaKpiGrid({ current, previous, snapshot, currency, periodLa
     <section aria-label="Indicadores" className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6">
       <KpiCard kpi="mrr" emphasis label="MRR actual" value={money(snapshot.mrr)} hint={`${count(snapshot.pagando)} cuentas pagando`} onSelect={() => onSelect('mrr')} />
       <KpiCard kpi="mrr_nuevo" label={`MRR nuevo · ${periodLabel}`} value={money(current.mrrNuevo)} hint={`${count(current.nuevosVigentes)} ${current.nuevosVigentes === 1 ? 'cuenta nueva sigue' : 'cuentas nuevas siguen'} pagando`} trend={{ delta: current.mrrNuevo - previous.mrrNuevo, goodWhenUp: true, format: money }} onSelect={() => onSelect('mrr_nuevo')} />
-      <KpiCard kpi="altas" label={`Altas · ${periodLabel}`} value={count(current.altas)} hint={vsPrevious} trend={{ delta: current.altas - previous.altas, goodWhenUp: true, format: count }} onSelect={() => onSelect('altas')} />
-      <KpiCard kpi="activaciones" label={`Activaciones · ${periodLabel}`} value={count(current.activaciones)} hint="cuentas anteriores que empezaron a pagar" trend={{ delta: current.activaciones - previous.activaciones, goodWhenUp: true, format: count }} onSelect={() => onSelect('activaciones')} />
+      <KpiCard kpi="altas" label={`Altas · ${periodLabel}`} value={count(current.altas)} note="Crearon su cuenta en el período" hint={vsPrevious} trend={{ delta: current.altas - previous.altas, goodWhenUp: true, format: count }} onSelect={() => onSelect('altas')} />
+      <KpiCard kpi="activaciones" label={`Activaciones · ${periodLabel}`} value={count(current.activaciones)} note="Crearon su cuenta en un período anterior" hint={vsPrevious} trend={{ delta: current.activaciones - previous.activaciones, goodWhenUp: true, format: count }} onSelect={() => onSelect('activaciones')} />
       <KpiCard kpi="bajas" label={`Bajas · ${periodLabel}`} value={count(current.bajas)} hint={vsPrevious} trend={{ delta: current.bajas - previous.bajas, goodWhenUp: false, format: count }} onSelect={() => onSelect('bajas')} />
       <KpiCard kpi="netas" label="Neto de cuentas pagas" value={`${current.netas > 0 ? '+' : ''}${count(current.netas)}`} hint={vsPrevious} trend={{ delta: current.netas - previous.netas, goodWhenUp: true, format: count }} onSelect={() => onSelect('netas')} />
       <KpiCard kpi="activos" label="Clientes activos" value={count(snapshot.activos)} hint="suscripción al día" onSelect={() => onSelect('activos')} />
