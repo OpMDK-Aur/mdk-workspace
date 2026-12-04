@@ -47,16 +47,16 @@ function MrrMovement({ current, previous, money }: { current: PeriodMetrics; pre
   ]
   return (
     <div className="mt-1 flex flex-col gap-2 border-t pt-3">
-      <dl className="flex flex-col gap-1 text-xs">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
         {rows.map((row) => (
-          <div key={row.label} className="flex items-baseline justify-between gap-3">
+          <div key={row.label} className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className={cn('font-semibold tabular-nums', row.tone)}>{row.value}</dd>
+            <dd className={cn('text-sm font-semibold tabular-nums', row.tone)}>{row.value}</dd>
           </div>
         ))}
-        <div className="mt-1 flex items-baseline justify-between gap-3 border-t pt-1.5">
+        <div className="flex flex-col gap-0.5 lg:border-l lg:pl-6">
           <dt className="font-medium text-foreground">= MRR al final</dt>
-          <dd className="font-semibold tabular-nums text-foreground">{money(current.mrrFinal)}</dd>
+          <dd className="text-sm font-semibold tabular-nums text-foreground">{money(current.mrrFinal)}</dd>
         </div>
       </dl>
       <p className="text-xs text-muted-foreground">
@@ -130,7 +130,7 @@ export function AureliaKpiGrid({ current, previous, snapshot, currency, periodLa
       <KpiCard kpi="trial" label="En prueba" value={count(snapshot.enPrueba)} hint="trial vigente, aún sin MRR" onSelect={() => onSelect('trial')} />
       <KpiCard kpi="churn" label={`Churn · ${periodLabel}`} value={percent(current.churnRate)} hint={`sobre ${count(current.activosInicio)} activos al inicio`} trend={current.churnRate !== null && previous.churnRate !== null ? { delta: current.churnRate - previous.churnRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn')} />
       <KpiCard kpi="churn_pago" label={`Churn pago · ${periodLabel}`} value={percent(current.churnPagoRate)} hint={`${count(current.bajasPagas)} bajas pagas sobre ${count(current.activosInicio)} activos`} trend={current.churnPagoRate !== null && previous.churnPagoRate !== null ? { delta: current.churnPagoRate - previous.churnPagoRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn_pago')} />
-      <KpiCard kpi="arpa" className="col-span-2 lg:col-span-1" label={`ARPA · MRR ${periodLabel}`} value={snapshot.arpa === null ? '—' : money(snapshot.arpa)} note="ARPA = Average Revenue Per Account: lo que paga en promedio cada cuenta por mes" hint={`por cuenta, sobre ${count(snapshot.pagando)} que pagan hoy`} onSelect={() => onSelect('arpa')}>
+      <KpiCard kpi="arpa" className="col-span-full" label={`ARPA · MRR ${periodLabel}`} value={snapshot.arpa === null ? '—' : money(snapshot.arpa)} note="ARPA = Average Revenue Per Account: lo que paga en promedio cada cuenta por mes" hint={`por cuenta, sobre ${count(snapshot.pagando)} que pagan hoy`} onSelect={() => onSelect('arpa')}>
         <MrrMovement current={current} previous={previous} money={money} />
       </KpiCard>
     </section>
