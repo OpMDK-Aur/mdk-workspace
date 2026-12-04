@@ -30,6 +30,21 @@ describe('Aurelia metrics', () => {
     expect(metrics.mrrPerdido).toBe(0)
   })
 
+  it('sums only the new MRR that is still paying at the end of the period', () => {
+    const rows = [
+      ...clients,
+      // Activación en noviembre que sigue pagando.
+      client({ id: 'f', status: 'active', startedAt: '2026-10-20T00:00:00Z', activatedAt: '2026-11-08T00:00:00Z', mrr: 80, planMonthlyPrice: 80 }),
+      // Alta en noviembre que se fue en noviembre: no suma al MRR nuevo.
+      client({ id: 'g', status: 'churned', startedAt: '2026-11-02T00:00:00Z', activatedAt: '2026-11-02T00:00:00Z', churnedAt: '2026-11-20T00:00:00Z' }),
+    ]
+    const metrics = computePeriodMetrics(rows, november)
+    // b (alta) y f (activación); a y e ya pagaban antes, g se fue.
+    expect(metrics).toMatchObject({ nuevosVigentes: 2, mrrNuevo: 180 })
+    expect(selectKpiClients('mrr_nuevo', rows, november).map((row) => row.id)).toEqual(['b', 'f'])
+    expect(metrics.mrrGanado).toBe(280)
+  })
+
   it('sums MRR of the accounts that paid during the period', () => {
     const metrics = computePeriodMetrics(clients, november)
     // a, b y e pagan; c se dio de baja en noviembre pero pagó al inicio; d sigue en prueba.
