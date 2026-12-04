@@ -7,11 +7,12 @@ import {
   customConversionId,
   uniqueIds,
   mergeConversions,
-  metaConversions,
+  metaResultConversions,
+  resultType,
   type AdsPlatform,
   type AureliaAdsData,
   type ConversionItem,
-  type MetaAction,
+  type MetaResult,
   type PlatformSpend,
 } from './ads-shared'
 
@@ -46,7 +47,7 @@ async function metaJson(path: string, params: Record<string, string>) {
   return body
 }
 
-type MetaCampaignRow = { campaign_id: string; spend?: string; actions?: MetaAction[]; conversions?: MetaAction[] }
+type MetaCampaignRow = { campaign_id: string; spend?: string; results?: MetaResult[] }
 
 async function metaPages<T>(path: string, params: Record<string, string>): Promise<T[]> {
   let body = await metaJson(path, params)
@@ -84,21 +85,19 @@ async function metaAccount(rawId: string, since: string, until: string): Promise
   try {
     const [account, rows] = await Promise.all([
       metaJson(id, { fields: 'currency' }),
-      metaPages<MetaCampaignRow>(`${id}/insights`, { level: 'campaign', fields: 'campaign_id,spend,actions,conversions', time_range: JSON.stringify({ since, until }), limit: '500' }),
+      metaPages<MetaCampaignRow>(`${id}/insights`, { level: 'campaign', fields: 'campaign_id,spend,results', time_range: JSON.stringify({ since, until }), limit: '500' }),
     ])
     const visible = await visibleCampaignIds([...new Set(rows.map((row) => row.campaign_id))])
     const campaigns = rows.filter((row) => visible.has(row.campaign_id))
-    // Algunas conversiones (p. ej. programaciones en el sitio) vienen solo en `conversions`.
-    const actionsByCampaign = campaigns.map((row) => [...(row.actions ?? []), ...(row.conversions ?? [])])
     const customNames = new Map<string, string>()
-    if (actionsByCampaign.flat().some((action) => customConversionId(action.action_type))) {
+    if (campaigns.some((row) => row.results?.some((result) => result.indicator && customConversionId(resultType(result.indicator))))) {
       const custom = await metaJson(`${id}/customconversions`, { fields: 'id,name', limit: '200' }).catch(() => null)
       for (const item of custom?.data ?? []) customNames.set(String(item.id), String(item.name))
     }
     return {
       spend: campaigns.reduce((sum, row) => sum + (parseFloat(row.spend ?? '0') || 0), 0),
       currency: account.currency ?? null,
-      conversions: actionsByCampaign.flatMap((actions) => metaConversions(actions, customNames)),
+      conversions: campaigns.flatMap((row) => metaResultConversions(row.results, customNames)),
       error: null,
     }
   } catch (error) {
