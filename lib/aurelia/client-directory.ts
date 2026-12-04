@@ -260,7 +260,7 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   )
 }
 
-const HEALTH_RANK: Record<ClientHealth, number> = { critical: 0, warning: 1, ok: 2 }
+const HEALTH_RANK: Record<ClientHealth, number> = { critical: 0, warning: 1, setup: 2, ok: 3 }
 
 export function sortRows(rows: DirectoryRow[]) {
   return [...rows].sort(
