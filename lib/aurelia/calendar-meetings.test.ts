@@ -32,7 +32,15 @@ describe('matchCalendarMeetings', () => {
     expect(unlinked.map((meeting) => meeting.eventId)).toEqual(['e3'])
   })
 
-  it('links by guest email first, then by name in the title', () => {
+  it('prefers the client named in the title over a guest email of another client', () => {
+    const { meetings } = matchCalendarMeetings(
+      [event({ id: 'e1', summary: 'Onboarding 2/4 - Panadería Luna', attendees: [{ email: 'hola@carhue.com' }] })],
+      clients,
+    )
+    expect(meetings.map((meeting) => [meeting.clientId, meeting.matchedBy])).toEqual([['c2', 'title']])
+  })
+
+  it('falls back to the guest email when the title names no client', () => {
     const { meetings } = matchCalendarMeetings(
       [
         event({ id: 'e1', summary: 'Seguimiento', attendees: [{ email: 'yo@mdk.com', self: true }, { email: 'HOLA@carhue.com' }] }),
