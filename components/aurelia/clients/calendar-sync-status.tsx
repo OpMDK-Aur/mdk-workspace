@@ -37,7 +37,7 @@ export function CalendarSyncStatus({ data, loading, validating, onRefresh }: { d
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
       <CalendarCheck className="size-4 text-chart-2" aria-hidden="true" />
-      <span title={`Reuniones con clientes en los próximos 60 días. Sincronizado a las ${timeFormatter.format(new Date(data.syncedAt))}.`}>
+      <span title={`Reuniones con clientes de tu Google Calendar, de los últimos 30 días y los próximos 60. Sincronizado a las ${timeFormatter.format(new Date(data.syncedAt))}.`}>
         {count === 0 ? 'Sin reuniones con clientes' : count === 1 ? '1 reunión con clientes' : `${count} reuniones con clientes`}
       </span>
       <Button type="button" variant="ghost" size="icon" className="size-7" onClick={onRefresh} disabled={validating} aria-label="Volver a leer el calendario" title="Volver a leer el calendario">
