@@ -24,40 +24,80 @@ export type AureliaAdsData =
 
 export const PLATFORM_LABEL: Record<AdsPlatform, string> = { meta: 'Meta', google: 'Google Ads' }
 
-export type MetaAction = { action_type: string; value: string }
+/** Un elemento del campo `results` de Insights (la columna Resultados de Ads Manager). */
+export type MetaResult = { indicator?: string; values?: Array<{ value?: string }> }
 
 /**
- * Tipos de acción de Meta que cuentan como conversión, agrupados: Meta reporta
- * la misma conversión con varios nombres (píxel, en la plataforma, agregado),
- * así que de cada grupo se toma el mayor valor en lugar de sumarlos.
+ * Resultados que no son conversiones: Ads Manager los muestra en Resultados
+ * (campañas de video, alcance o tráfico), pero no se cuentan acá.
  */
-const META_CONVERSION_GROUPS: Array<{ name: string; types: string[] }> = [
-  { name: 'Leads', types: ['lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead'] },
-  { name: 'Conversaciones iniciadas', types: ['onsite_conversion.messaging_conversation_started_7d', 'messaging_conversation_started'] },
-  { name: 'Registros completados', types: ['complete_registration', 'omni_complete_registration', 'offsite_conversion.fb_pixel_complete_registration'] },
-  { name: 'Inicios de prueba', types: ['start_trial', 'omni_start_trial', 'offsite_conversion.fb_pixel_start_trial'] },
-  { name: 'Suscripciones', types: ['subscribe', 'omni_subscribe', 'offsite_conversion.fb_pixel_subscribe'] },
-  { name: 'Compras', types: ['purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase'] },
-  { name: 'Contactos', types: ['contact', 'omni_contact', 'offsite_conversion.fb_pixel_contact'] },
-  { name: 'Solicitudes enviadas', types: ['submit_application', 'omni_submit_application', 'offsite_conversion.fb_pixel_submit_application'] },
-]
+const NON_CONVERSION_RESULTS = new Set([
+  'mixed',
+  'reach',
+  'impressions',
+  'video_thruplay_watched_actions',
+  'post_engagement',
+  'page_engagement',
+  'post_reaction',
+  'like',
+  'link_click',
+  'landing_page_view',
+  'omni_landing_page_view',
+  'video_view',
+  'post',
+  'comment',
+  'onsite_conversion.post_save',
+])
+
+/** Nombres como los muestra Ads Manager en español. */
+const RESULT_LABELS: Record<string, string> = {
+  schedule_website: 'Programaciones en el sitio web',
+  schedule_total: 'Programaciones',
+  'offsite_conversion.fb_pixel_schedule': 'Programaciones en el sitio web',
+  contact_website: 'Contactos en el sitio web',
+  contact_total: 'Contactos',
+  'offsite_conversion.fb_pixel_contact': 'Contactos en el sitio web',
+  lead: 'Clientes potenciales',
+  'onsite_conversion.lead_grouped': 'Clientes potenciales',
+  'offsite_conversion.fb_pixel_lead': 'Clientes potenciales en el sitio web',
+  lead_website: 'Clientes potenciales en el sitio web',
+  'onsite_conversion.messaging_conversation_started_7d': 'Conversaciones con mensajes iniciadas',
+  complete_registration: 'Registros completados',
+  complete_registration_website: 'Registros completados en el sitio web',
+  'offsite_conversion.fb_pixel_complete_registration': 'Registros completados en el sitio web',
+  start_trial_website: 'Pruebas iniciadas en el sitio web',
+  'offsite_conversion.fb_pixel_start_trial': 'Pruebas iniciadas en el sitio web',
+  subscribe_website: 'Suscripciones en el sitio web',
+  'offsite_conversion.fb_pixel_subscribe': 'Suscripciones en el sitio web',
+  purchase: 'Compras',
+  'offsite_conversion.fb_pixel_purchase': 'Compras en el sitio web',
+  submit_application_website: 'Solicitudes enviadas en el sitio web',
+  'offsite_conversion.fb_pixel_custom': 'Conversiones personalizadas',
+}
 
 const CUSTOM_PREFIX = 'offsite_conversion.custom.'
 
 export const customConversionId = (actionType: string) => (actionType.startsWith(CUSTOM_PREFIX) ? actionType.slice(CUSTOM_PREFIX.length) : null)
 
-/** Conversiones de Meta por nombre; las personalizadas del píxel usan su nombre. */
-export function metaConversions(actions: MetaAction[], customNames: Map<string, string>): ConversionItem[] {
-  const valueOf = (type: string) => actions.filter((action) => action.action_type === type).reduce((max, action) => Math.max(max, parseFloat(action.value) || 0), 0)
+/** Tipo de resultado sin el prefijo `actions:` / `conversions:` del indicador. */
+export const resultType = (indicator: string) => indicator.replace(/^(actions|conversions):/, '')
+
+/**
+ * Conversiones de una campaña según la columna Resultados: solo el resultado
+ * para el que está optimizada. "Varias conversiones" (mixed) y los resultados
+ * que no son conversiones no suman, igual que en el total de Ads Manager.
+ */
+export function metaResultConversions(results: MetaResult[] | undefined, customNames: Map<string, string>): ConversionItem[] {
   const items: ConversionItem[] = []
-  for (const group of META_CONVERSION_GROUPS) {
-    const value = Math.max(0, ...group.types.map(valueOf))
-    if (value > 0) items.push({ name: group.name, platform: 'meta', value })
-  }
-  for (const action of actions) {
-    const id = customConversionId(action.action_type)
-    const value = parseFloat(action.value) || 0
-    if (id && value > 0) items.push({ name: customNames.get(id) ?? `Conversión personalizada ${id}`, platform: 'meta', value })
+  for (const result of results ?? []) {
+    if (!result.indicator) continue
+    const type = resultType(result.indicator)
+    if (NON_CONVERSION_RESULTS.has(type)) continue
+    const value = parseFloat(result.values?.[0]?.value ?? '0') || 0
+    if (value <= 0) continue
+    const customId = customConversionId(type)
+    const name = customId ? customNames.get(customId) ?? `Conversión personalizada ${customId}` : RESULT_LABELS[type] ?? type
+    items.push({ name, platform: 'meta', value })
   }
   return items
 }
@@ -81,5 +121,8 @@ export function totalSpend(spend: Record<AdsPlatform, PlatformSpend | null>): { 
   if (currencies.size !== 1 || currencies.has(null)) return null
   return { amount: platforms.reduce((sum, item) => sum + item.spend, 0), currency: platforms[0].currency as string }
 }
+
+/** IDs sin repetir según su forma normalizada (devuelve la forma normalizada). */
+export const uniqueIds = (ids: string[], normalize: (id: string) => string) => [...new Set(ids.map((id) => normalize(id.trim())).filter(Boolean))]
 
 export const isIsoDate = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
