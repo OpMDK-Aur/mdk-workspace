@@ -23,9 +23,10 @@ const stageLabel = (etapa: DevTask['etapa']) => DEV_STAGES.find((stage) => stage
 
 const DATE_HINT = 'Por ahora se carga a mano; más adelante se sincroniza con el calendario.'
 
-function FollowupFacts({ client, followup, onChanged }: { client: { id: string; name: string }; followup: OnboardingFollowup | undefined; onChanged: () => Promise<unknown> }) {
+/** Fechas de inicio (primera reunión) y cierre del onboarding, editables con un clic. */
+export function OnboardingDates({ client, followup, onChanged }: { client: { id: string; name: string }; followup: OnboardingFollowup | undefined; onChanged: () => Promise<unknown> }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border p-3">
+    <div className="flex items-center gap-3">
       <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <dl className="flex flex-wrap gap-x-6 gap-y-2">
         <div className="flex flex-col gap-0.5">
@@ -147,7 +148,6 @@ export function ClientProfileFollowup({ client, actions }: { client: { id: strin
         <p key={data.message} className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{data.message}</p>
       ))}
 
-      {followupReady && <FollowupFacts client={client} followup={actions.followupByClient.get(client.id)} onChanged={() => followup.mutate()} />}
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Cargando seguimiento…</p>

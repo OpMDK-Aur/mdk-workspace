@@ -54,9 +54,11 @@ type Props = {
   configLoaded: boolean
   analysis: MessageAnalysis
   onCreateTask: ((titulo: string, descripcion: string) => void) | null
+  /** Fechas de inicio y cierre del onboarding (se guardan en MDK, no dependen del CRM). */
+  dates?: React.ReactNode
 }
 
-export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCreateTask }: Props) {
+export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCreateTask, dates }: Props) {
   const { config, activity, alerts, onboarding } = row
   const summary = onboardingSummary(onboarding, stages)
 
@@ -75,8 +77,9 @@ export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCr
             )}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           <OnboardingStepper onboarding={onboarding} stages={stages} editable />
+          {dates && <div className="border-t pt-4">{dates}</div>}
         </CardContent>
       </Card>
 

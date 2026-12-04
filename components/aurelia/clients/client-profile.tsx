@@ -17,7 +17,7 @@ import { ControllerCrmLinks } from '../controller/controller-crm-links'
 import { HealthBadge } from '../controller/controller-ui'
 import { useNow } from '../use-aurelia-time'
 import { MaterialSymbolsStylesheet, SignalList } from './client-signals'
-import { ClientProfileFollowup } from './client-profile-followup'
+import { ClientProfileFollowup, OnboardingDates } from './client-profile-followup'
 import { ClientProfileSummary } from './client-profile-summary'
 import { ClientTranscripts } from './client-transcripts'
 import { useMessageAnalysis } from './message-analysis'
@@ -138,6 +138,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
               configLoaded={Boolean(configReady)}
               analysis={analysis}
               onCreateTask={actions.newTask ? (titulo, descripcion) => actions.newTask?.(target, { titulo, descripcion }) : null}
+              dates={actions.followupReady ? <OnboardingDates client={target} followup={actions.followupByClient.get(client.id)} onChanged={() => actions.followup.mutate()} /> : null}
             />
           </TabsContent>
           <TabsContent value="tiempo" className="max-w-3xl">
