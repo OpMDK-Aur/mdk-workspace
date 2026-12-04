@@ -2,14 +2,18 @@
 
 import { useEffect, useState } from 'react'
 import { EntriesList } from '@/components/time-entries/entries-list'
+import { AureliaEntriesList } from '@/components/time-entries/aurelia-entries-list'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { resolveUnitAccess, type UnitAccess } from '@/lib/business-units'
 import { createClient } from '@/lib/supabase/client'
 
-// Roles con acceso de administrador (ver todas las marcaciones y filtrar por colaborador)
+// Roles con acceso de administrador (ver todas las marcaciones y filtrar por usuario)
 const ADMIN_ROLES = ['master', 'administrador', 'direccion']
 
 export default function TimePage() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [userId, setUserId] = useState<string>()
+  const [access, setAccess] = useState<UnitAccess>({ mdk: true, aurelia: false })
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -22,7 +26,7 @@ export default function TimePage() {
         // Resolve the collaborator by email before filtering the active tracking preview.
         const { data: colaborador } = await supabase
           .from('colaboradores')
-          .select('id, rol_id, roles(nombre)')
+          .select('id, rol_id, unidades_negocio, roles(nombre)')
           .eq('email', user.email)
           .single()
 
@@ -32,6 +36,7 @@ export default function TimePage() {
           ? roleRelation[0]?.nombre || ''
           : roleRelation?.nombre || ''
         setIsAdmin(ADMIN_ROLES.includes(roleName.trim().toLowerCase()))
+        setAccess(resolveUnitAccess(roleName, colaborador?.unidades_negocio as string[] | null | undefined))
       }
       setLoading(false)
     }
@@ -43,24 +48,39 @@ export default function TimePage() {
     return (
       <div className="max-w-5xl">
         <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-foreground">Time Entries</h1>
+          <h1 className="text-2xl font-semibold text-foreground">Entradas de tiempo</h1>
           <p className="text-muted-foreground mt-1">Cargando...</p>
         </div>
       </div>
     )
   }
 
+  const description = isAdmin ? 'Administra las marcaciones de tiempo de todos los usuarios' : 'Revisá y administrá tu tiempo registrado'
+
   return (
     <div className={isAdmin ? "max-w-6xl" : "max-w-4xl"}>
       <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-foreground">Time Entries</h1>
-        <p className="text-muted-foreground mt-1">
-          {isAdmin 
-            ? 'Administra las marcaciones de tiempo de todos los usuarios'
-            : 'View and manage your tracked time'}
-        </p>
+        <h1 className="text-2xl font-semibold text-foreground">Entradas de tiempo</h1>
+        <p className="text-muted-foreground mt-1">{description}</p>
       </div>
-      <EntriesList isMaster={isAdmin} currentUserId={userId} />
+      {access.mdk && access.aurelia ? (
+        <Tabs defaultValue="mdk" className="flex flex-col gap-4">
+          <TabsList className="w-fit">
+            <TabsTrigger value="mdk">MDK</TabsTrigger>
+            <TabsTrigger value="aurelia">Aurelia SaaS</TabsTrigger>
+          </TabsList>
+          <TabsContent value="mdk">
+            <EntriesList isMaster={isAdmin} currentUserId={userId} />
+          </TabsContent>
+          <TabsContent value="aurelia">
+            <AureliaEntriesList isAdmin={isAdmin} currentUserId={userId} />
+          </TabsContent>
+        </Tabs>
+      ) : access.aurelia ? (
+        <AureliaEntriesList isAdmin={isAdmin} currentUserId={userId} />
+      ) : (
+        <EntriesList isMaster={isAdmin} currentUserId={userId} />
+      )}
     </div>
   )
 }

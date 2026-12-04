@@ -36,6 +36,12 @@ describe('business units', () => {
     expect(homeForAccess(access)).toBe('/dashboard/conexa')
   })
 
+  it('opens time entries to any unit', () => {
+    expect(isDashboardPathAllowed('/dashboard/time', resolveUnitAccess('Usuario', ['Aurelia SaaS']))).toBe(true)
+    expect(isDashboardPathAllowed('/dashboard/time', resolveUnitAccess('Usuario', ['MDK']))).toBe(true)
+    expect(isDashboardPathAllowed('/dashboard/time', resolveUnitAccess('Usuario', ['Aurelia']))).toBe(false)
+  })
+
   it('sends users without any enabled unit to their profile instead of looping', () => {
     const access = resolveUnitAccess('Usuario', ['Aurelia'])
     expect(homeForAccess(access)).toBe('/dashboard/perfil')
