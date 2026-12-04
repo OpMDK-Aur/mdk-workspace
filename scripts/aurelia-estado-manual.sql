@@ -8,6 +8,6 @@ SET statement_timeout = '15s';
 SET lock_timeout = '3s';
 
 ALTER TABLE public.aurelia_onboarding_seguimiento
-  ADD COLUMN IF NOT EXISTS estado_manual text CHECK (estado_manual IN ('critical', 'warning', 'ok')),
+  ADD COLUMN IF NOT EXISTS estado_manual text CHECK (estado_manual IN ('critical', 'warning', 'setup', 'ok')),
   ADD COLUMN IF NOT EXISTS estado_manual_por uuid REFERENCES public.colaboradores(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS estado_manual_at timestamptz;

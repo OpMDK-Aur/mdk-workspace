@@ -190,6 +190,7 @@ export function evaluateClient(config: ClientConfig, activity: ClientActivity | 
   return alerts.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
 }
 
-export type ClientHealth = 'critical' | 'warning' | 'ok'
+/** `setup` (En configuración) solo se elige a mano: las alertas nunca lo calculan. */
+export type ClientHealth = 'critical' | 'warning' | 'setup' | 'ok'
 export const healthOf = (alerts: ControllerAlert[]): ClientHealth =>
   alerts.some((item) => item.severity === 'critical') ? 'critical' : alerts.some((item) => item.severity === 'warning') ? 'warning' : 'ok'

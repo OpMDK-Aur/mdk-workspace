@@ -46,8 +46,9 @@ export const derivedSubscriptionState = (status: string): SubscriptionState => (
 export const SUBSCRIPTION_MIGRATION_MESSAGE = 'Para cambiar el estado de la suscripción falta correr scripts/aurelia-estado-suscripcion.sql.'
 export const SUBSCRIPTION_VALUES_MIGRATION_MESSAGE = 'Para usar el estado "En configuración" falta correr scripts/aurelia-estado-en-configuracion.sql.'
 
-export type ManualHealth = 'critical' | 'warning' | 'ok'
-export const isManualHealth = (value: unknown): value is ManualHealth => value === 'critical' || value === 'warning' || value === 'ok'
+export type ManualHealth = 'critical' | 'warning' | 'setup' | 'ok'
+export const isManualHealth = (value: unknown): value is ManualHealth => value === 'critical' || value === 'warning' || value === 'setup' || value === 'ok'
+export const HEALTH_VALUES_MIGRATION_MESSAGE = 'Para usar el estado "En configuración" falta correr scripts/aurelia-estado-en-configuracion.sql.'
 export const HEALTH_MIGRATION_MESSAGE = 'Para cambiar el estado a mano falta correr scripts/aurelia-estado-manual.sql.'
 
 export type OnboardingObservation = {
