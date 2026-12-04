@@ -13,7 +13,7 @@ import { QuickAction, clientHref, type RowActions } from './client-directory-tab
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
 
-const EDGE = { critical: 'border-t-status-rojo', warning: 'border-t-status-amarillo', ok: 'border-t-status-verde' } as const
+const EDGE = { critical: 'border-t-status-rojo', warning: 'border-t-status-amarillo', setup: 'border-t-chart-3', ok: 'border-t-status-verde' } as const
 
 export function ClientDirectoryGrid({ rows, stages, currency, actions, configLoaded }: { rows: DirectoryRow[]; stages: OnboardingStage[]; currency: string; actions: RowActions; configLoaded: boolean }) {
   if (rows.length === 0) {

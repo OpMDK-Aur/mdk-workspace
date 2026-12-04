@@ -16,8 +16,8 @@ import { cn } from '@/lib/utils'
 import { HEALTH_LABEL } from '../controller/controller-ui'
 import { NpsScoreBadge } from '../nps-score-badge'
 
-const OPTIONS: ClientHealth[] = ['critical', 'warning', 'ok']
-const DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', ok: 'bg-status-verde' }
+const OPTIONS: ClientHealth[] = ['critical', 'warning', 'setup', 'ok']
+const DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', setup: 'bg-chart-3', ok: 'bg-status-verde' }
 
 /**
  * Estado del cliente con opción de fijarlo a mano. Si está fijado se marca con

@@ -4,7 +4,7 @@ import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import { getAureliaViewer } from '@/lib/aurelia/access'
 import { AURELIA_SUPABASE_PAUSED, PAUSED_MESSAGE } from '@/lib/aurelia/supabase-pause'
 import { DEV_COMMENTS_TABLE, DEV_TASKS_TABLE, FOLLOWUP_TABLE, OBSERVATIONS_TABLE } from '@/lib/aurelia/followup'
-import { COMMENTS_MIGRATION_MESSAGE, HEALTH_MIGRATION_MESSAGE, SUBSCRIPTION_MIGRATION_MESSAGE, SUBSCRIPTION_VALUES_MIGRATION_MESSAGE, isCheckViolation, PROCESS_MIGRATION_MESSAGE, isManualHealth, isSubscriptionState, isOnboardingProcess, MIGRATION_MESSAGE, SURVEY_COUNT, isMissingColumn, isDevCategory, isDevStage, isMissingTable, parseDateOnly, parseScore, type DevCategory, type DevStage, type Survey } from '@/lib/aurelia/followup-shared'
+import { COMMENTS_MIGRATION_MESSAGE, HEALTH_MIGRATION_MESSAGE, HEALTH_VALUES_MIGRATION_MESSAGE, SUBSCRIPTION_MIGRATION_MESSAGE, SUBSCRIPTION_VALUES_MIGRATION_MESSAGE, isCheckViolation, PROCESS_MIGRATION_MESSAGE, isManualHealth, isSubscriptionState, isOnboardingProcess, MIGRATION_MESSAGE, SURVEY_COUNT, isMissingColumn, isDevCategory, isDevStage, isMissingTable, parseDateOnly, parseScore, type DevCategory, type DevStage, type Survey } from '@/lib/aurelia/followup-shared'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
 import { MAX_COMMENT_CHARS } from '@/lib/aurelia/comment-format'
 import { notifyMentions } from '@/lib/aurelia/comment-notify'
@@ -97,6 +97,7 @@ export async function setClientHealth(input: { clientId: string; clientName: str
       estado_manual_at: manual ? new Date().toISOString() : null,
     }, { onConflict: 'aurelia_client_id' })
     if (error && isMissingColumn(error)) throw new Error(HEALTH_MIGRATION_MESSAGE)
+    if (error && isCheckViolation(error)) throw new Error(HEALTH_VALUES_MIGRATION_MESSAGE)
     check(error)
   })
 }
