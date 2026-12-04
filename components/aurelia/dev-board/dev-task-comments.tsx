@@ -92,7 +92,7 @@ export function DevTaskComments({ taskId }: { taskId: string }) {
         />
         <AttachedImages images={images.images} onRemove={images.remove} />
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">Enter para enviar · Shift + Enter para salto de línea · Ctrl + V para pegar imágenes</span>
+          <span className="text-xs text-muted-foreground">Enter para enviar · Shift + Enter para salto de línea · Ctrl + V o arrastrá para adjuntar archivos</span>
           <AttachImageButton onFiles={images.upload} uploading={images.uploading} disabled={!ready} className="ml-auto" />
           <Button type="submit" size="sm" className="gap-1.5" disabled={!ready || sending || images.uploading || !hasContent}>
             {sending ? <Spinner /> : <Send className="size-3.5" aria-hidden="true" />}
