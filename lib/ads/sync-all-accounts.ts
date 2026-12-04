@@ -6,7 +6,7 @@ export type SyncSummary = { processed: number; created: number; updated: number;
 
 type ClientRow = { id: string; meta_ads_account_id: unknown; meta_ads_account_ids: unknown; google_ads_customer_id: unknown; google_ads_customer_ids: unknown }
 
-function parseIds(single: unknown, plural: unknown) {
+export function parseIds(single: unknown, plural: unknown) {
   const values: unknown[] = []
   const visit = (value: unknown) => {
     if (value === null || value === undefined || value === '') return
