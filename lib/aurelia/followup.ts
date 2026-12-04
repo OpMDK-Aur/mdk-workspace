@@ -7,6 +7,7 @@ import {
   isDevStage,
   isMissingTable,
   isManualHealth,
+  isSubscriptionState,
   COMMENTS_MIGRATION_MESSAGE,
   type AureliaDevData,
   type DevComment,
@@ -58,6 +59,8 @@ const toFollowup = (row: Row): OnboardingFollowup => ({
   }),
   estadoManual: isManualHealth(row.estado_manual) ? row.estado_manual : null,
   estadoManualAt: str(row.estado_manual_at),
+  estadoSuscripcion: isSubscriptionState(row.estado_suscripcion) ? row.estado_suscripcion : null,
+  fechaCancelacion: str(row.fecha_cancelacion),
   updatedAt: str(row.updated_at),
 })
 

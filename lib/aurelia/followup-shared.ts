@@ -11,8 +11,27 @@ export type OnboardingFollowup = {
   /** Estado elegido a mano; null = se usa el calculado por las alertas. */
   estadoManual: ManualHealth | null
   estadoManualAt: string | null
+  /** Estado de la suscripción elegido por el equipo; null = se deriva de Aurelia. */
+  estadoSuscripcion: SubscriptionState | null
+  /** Fecha en que se cancela la suscripción (cuando el cliente la solicitó). */
+  fechaCancelacion: string | null
   updatedAt: string | null
 }
+
+export const SUBSCRIPTION_STATES = [
+  { id: 'activo', label: 'Activo' },
+  { id: 'trial', label: 'Trial' },
+  { id: 'inactivo', label: 'Inactivo' },
+  { id: 'solicita_cancelacion', label: 'Solicita cancelación' },
+  { id: 'solicita_bajar_plan', label: 'Solicita bajar plan' },
+  { id: 'solicita_subir_plan', label: 'Solicita subir plan' },
+] as const
+export type SubscriptionState = (typeof SUBSCRIPTION_STATES)[number]['id']
+export const isSubscriptionState = (value: unknown): value is SubscriptionState => SUBSCRIPTION_STATES.some((state) => state.id === value)
+export const subscriptionStateLabel = (state: SubscriptionState) => SUBSCRIPTION_STATES.find((item) => item.id === state)?.label ?? state
+/** Estado que corresponde según Aurelia cuando el equipo no eligió uno. */
+export const derivedSubscriptionState = (status: string): SubscriptionState => (status === 'active' || status === 'past_due' ? 'activo' : status === 'trial' ? 'trial' : 'inactivo')
+export const SUBSCRIPTION_MIGRATION_MESSAGE = 'Para cambiar el estado de la suscripción falta correr scripts/aurelia-estado-suscripcion.sql.'
 
 export type ManualHealth = 'critical' | 'warning' | 'ok'
 export const isManualHealth = (value: unknown): value is ManualHealth => value === 'critical' || value === 'warning' || value === 'ok'
@@ -107,6 +126,8 @@ export const emptyFollowup = (clientId: string, clientName: string | null = null
   encuestas: Array.from({ length: SURVEY_COUNT }, () => ({ fecha: null, nota: null })),
   estadoManual: null,
   estadoManualAt: null,
+  estadoSuscripcion: null,
+  fechaCancelacion: null,
   updatedAt: null,
 })
 

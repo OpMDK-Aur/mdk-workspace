@@ -23,6 +23,8 @@ import { ClientProfileSummary } from './client-profile-summary'
 import { ClientTranscripts } from './client-transcripts'
 import { useMessageAnalysis } from './message-analysis'
 import { useClientActions } from './use-client-actions'
+import { SUBSCRIPTION_TONE, SubscriptionStateFields, effectiveSubscription } from './subscription-state'
+import { formatDay } from '@/lib/aurelia/followup-shared'
 
 
 type Props = {
@@ -54,6 +56,8 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
   )
 
   const target = { id: client.id, name: client.name }
+  const clientFollowup = actions.followupByClient.get(client.id)
+  const subscription = effectiveSubscription(client, clientFollowup)
   const runningHere = actions.running?.clientId === client.id
   const now = useNow(runningHere)
   const taskCount = actions.devReady?.tasks.filter((task) => task.clientId === client.id).length ?? 0
@@ -77,7 +81,9 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-balance text-2xl font-semibold tracking-tight">{client.name}</h1>
-              <Badge variant="outline">{STATUS_LABELS[client.status]}</Badge>
+              <Badge variant="outline" className={SUBSCRIPTION_TONE[subscription.state]} title={subscription.manual ? 'Estado de suscripción elegido por el equipo' : `Según Aurelia: ${STATUS_LABELS[client.status]}`}>
+                {subscription.label}
+              </Badge>
               {configReady && <HealthBadge health={row.health} />}
               <SignalList signals={row.signals} />
             </div>
@@ -87,6 +93,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
                 client.planMonthlyPrice ? `${formatMoney(client.planMonthlyPrice, currency)} / mes` : null,
                 `Alta ${formatDate(client.startedAt)}`,
                 client.activatedAt ? `Activación ${formatDate(client.activatedAt)}` : null,
+                subscription.cancelAt ? `Cancelación ${formatDay(subscription.cancelAt)}` : null,
                 client.churnedAt ? `Baja ${formatDate(client.churnedAt)}` : null,
                 row.onboarding.match?.stage ? `Onboarding: ${row.onboarding.match.stage.name}` : null,
               ]
@@ -132,7 +139,11 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
             <AureliaClientTime client={client} time={actions.time} />
           </TabsContent>
           <TabsContent value="suscripcion" className="max-w-3xl">
-            <AureliaClientSubscription client={client} currency={currency} />
+            <AureliaClientSubscription
+              client={client}
+              currency={currency}
+              extraFields={<SubscriptionStateFields client={client} followup={clientFollowup} ready={Boolean(actions.followupReady)} onChanged={() => actions.followup.mutate()} />}
+            />
           </TabsContent>
           <TabsContent value="encuestas" className="max-w-3xl">
             <ClientSurveys client={target} followup={actions.followupByClient.get(client.id)} ready={Boolean(actions.followupReady)} onChanged={() => actions.followup.mutate()} />
