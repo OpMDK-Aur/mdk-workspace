@@ -17,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { setOnboardingStage } from '@/app/actions/aurelia-onboarding'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/aurelia/metrics'
-import { STALLED_AFTER_DAYS, type OnboardingStage } from '@/lib/aurelia/onboarding-shared'
+import { STALLED_AFTER_DAYS, isClosedLost, opportunityStatusLabel, type OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { ClientOnboarding } from '@/lib/aurelia/client-directory'
 
 const days = (value: number | null) => (value === null ? '—' : value === 1 ? '1 día' : `${value} días`)
@@ -27,7 +27,8 @@ export function OnboardingProgress({ onboarding, stages }: { onboarding: ClientO
 
   const current = onboarding.stageIndex
   const stageName = onboarding.match?.stage?.name ?? 'Etapa desconocida'
-  const completed = onboarding.state === 'completed'
+  const lost = isClosedLost(onboarding.match?.status ?? null)
+  const completed = onboarding.state === 'completed' && !lost
 
   return (
     <div className="flex min-w-40 flex-col gap-1.5" title={current !== null ? `Etapa ${current + 1} de ${stages.length}: ${stageName}` : stageName}>
@@ -35,13 +36,15 @@ export function OnboardingProgress({ onboarding, stages }: { onboarding: ClientO
         {stages.map((stage, index) => (
           <span
             key={stage.id}
-            className={cn('h-1.5 flex-1 rounded-full', current !== null && index <= current ? 'bg-primary' : 'bg-muted', current === index && !completed && 'ring-2 ring-primary/25')}
+            className={cn('h-1.5 flex-1 rounded-full', current !== null && index <= current ? (lost ? 'bg-muted-foreground/40' : 'bg-primary') : 'bg-muted', current === index && !completed && !lost && 'ring-2 ring-primary/25')}
           />
         ))}
       </div>
       <div className="flex items-baseline justify-between gap-3 text-xs">
-        <span className={cn('truncate', completed ? 'text-muted-foreground' : 'text-foreground')}>{stageName}</span>
-        {!completed && (
+        <span className={cn('truncate', completed || lost ? 'text-muted-foreground' : 'text-foreground')}>{stageName}</span>
+        {lost ? (
+          <span className="shrink-0 font-medium text-destructive">{opportunityStatusLabel(onboarding.match?.status ?? null)}</span>
+        ) : !completed && (
           <span className={cn('shrink-0 tabular-nums', onboarding.stalled ? 'font-medium text-status-amarillo' : 'text-muted-foreground')}>
             {onboarding.stalled ? 'Trabado · ' : ''}
             {days(onboarding.daysInStage)}

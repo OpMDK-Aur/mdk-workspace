@@ -99,6 +99,10 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
             <SelectSeparator />
             <SelectItem value="completed">Onboarding completado</SelectItem>
             <SelectItem value="none">Sin oportunidad de onboarding</SelectItem>
+            <SelectSeparator />
+            <SelectItem value="vpo">VPO · viejo proceso</SelectItem>
+            <SelectItem value="npo">NPO · nuevo proceso</SelectItem>
+            <SelectItem value="no_process">Sin VPO / NPO</SelectItem>
           </SelectContent>
         </Select>
 

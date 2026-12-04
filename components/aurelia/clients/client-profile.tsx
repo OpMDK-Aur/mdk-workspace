@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Construction, Play, Square } from 'lucide-react'
+import { ArrowLeft, Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -17,26 +17,16 @@ import { ControllerCrmLinks } from '../controller/controller-crm-links'
 import { HealthBadge } from '../controller/controller-ui'
 import { useNow } from '../use-aurelia-time'
 import { MaterialSymbolsStylesheet, SignalList } from './client-signals'
-import { ClientProfileFollowup } from './client-profile-followup'
+import { ClientProfileFollowup, OnboardingDates } from './client-profile-followup'
+import { ClientSurveys } from './client-surveys'
 import { ClientProfileSummary } from './client-profile-summary'
 import { ClientTranscripts } from './client-transcripts'
 import { useMessageAnalysis } from './message-analysis'
 import { useClientActions } from './use-client-actions'
+import { SUBSCRIPTION_TONE, SubscriptionStateFields, effectiveSubscription } from './subscription-state'
+import { OnboardingProcessControl } from './onboarding-process'
+import { formatDay } from '@/lib/aurelia/followup-shared'
 
-function UnderConstruction({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center">
-      <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
-        <Construction className="size-5" />
-      </span>
-      <div className="flex flex-col gap-1">
-        <p className="font-semibold text-foreground">{title}</p>
-        <Badge variant="secondary" className="self-center">En construcción</Badge>
-      </div>
-      <p className="max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">{description}</p>
-    </div>
-  )
-}
 
 type Props = {
   client: AureliaClient
@@ -62,11 +52,14 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
         activityHours: analysis.ready?.hours ?? null,
         emptyConfig: emptyClientConfig,
         emptyActivity: emptyClientActivity,
+        followupByClient: actions.followupByClient,
       }),
-    [client, onboarding, configReady, analysis.ready],
+    [client, onboarding, configReady, analysis.ready, actions.followupByClient],
   )
 
   const target = { id: client.id, name: client.name }
+  const clientFollowup = actions.followupByClient.get(client.id)
+  const subscription = effectiveSubscription(client, clientFollowup)
   const runningHere = actions.running?.clientId === client.id
   const now = useNow(runningHere)
   const taskCount = actions.devReady?.tasks.filter((task) => task.clientId === client.id).length ?? 0
@@ -90,7 +83,9 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-balance text-2xl font-semibold tracking-tight">{client.name}</h1>
-              <Badge variant="outline">{STATUS_LABELS[client.status]}</Badge>
+              <Badge variant="outline" className={SUBSCRIPTION_TONE[subscription.state]} title={subscription.manual ? 'Estado de suscripción elegido por el equipo' : `Según Aurelia: ${STATUS_LABELS[client.status]}`}>
+                {subscription.label}
+              </Badge>
               {configReady && <HealthBadge health={row.health} />}
               <SignalList signals={row.signals} />
             </div>
@@ -100,6 +95,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
                 client.planMonthlyPrice ? `${formatMoney(client.planMonthlyPrice, currency)} / mes` : null,
                 `Alta ${formatDate(client.startedAt)}`,
                 client.activatedAt ? `Activación ${formatDate(client.activatedAt)}` : null,
+                subscription.cancelAt ? `Cancelación ${formatDay(subscription.cancelAt)}` : null,
                 client.churnedAt ? `Baja ${formatDate(client.churnedAt)}` : null,
                 row.onboarding.match?.stage ? `Onboarding: ${row.onboarding.match.stage.name}` : null,
               ]
@@ -138,16 +134,22 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
               configLoaded={Boolean(configReady)}
               analysis={analysis}
               onCreateTask={actions.newTask ? (titulo, descripcion) => actions.newTask?.(target, { titulo, descripcion }) : null}
+              process={<OnboardingProcessControl client={target} process={clientFollowup?.procesoOnboarding ?? null} ready={Boolean(actions.followupReady)} onChanged={() => actions.followup.mutate()} />}
+              dates={actions.followupReady ? <OnboardingDates client={target} followup={actions.followupByClient.get(client.id)} onChanged={() => actions.followup.mutate()} /> : null}
             />
           </TabsContent>
           <TabsContent value="tiempo" className="max-w-3xl">
             <AureliaClientTime client={client} time={actions.time} />
           </TabsContent>
           <TabsContent value="suscripcion" className="max-w-3xl">
-            <AureliaClientSubscription client={client} currency={currency} />
+            <AureliaClientSubscription
+              client={client}
+              currency={currency}
+              extraFields={<SubscriptionStateFields client={client} followup={clientFollowup} ready={Boolean(actions.followupReady)} onChanged={() => actions.followup.mutate()} />}
+            />
           </TabsContent>
           <TabsContent value="encuestas" className="max-w-3xl">
-            <UnderConstruction title="Encuestas de satisfacción" description="Acá vas a ver y cargar las encuestas NPS del cliente. Las notas que ya estaban cargadas se conservan." />
+            <ClientSurveys client={target} followup={actions.followupByClient.get(client.id)} ready={Boolean(actions.followupReady)} onChanged={() => actions.followup.mutate()} />
           </TabsContent>
         </Tabs>
 

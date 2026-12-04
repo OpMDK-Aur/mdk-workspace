@@ -1,4 +1,4 @@
-import { createCrmClient } from '@/lib/supabase/crm'
+import { createCrmClient, createCrmWriteClient } from '@/lib/supabase/crm'
 import { ONBOARDING_PIPELINE_ID, type AureliaOnboardingData, type OnboardingOpportunity, type OnboardingStage } from './onboarding-shared'
 import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
 import { cachedLoad, timed } from './server-cache'
@@ -32,7 +32,7 @@ const STAGE_ORDER_KEYS = ['position', 'order', 'sort_order', 'order_index', 'ind
 
 // Columnas que se leen de cada tabla. Como los nombres no están documentados,
 // se lee una fila de muestra y se piden solo las candidatas que existen.
-const OPPORTUNITY_COLUMNS = ['id', 'contact_id', 'title', 'name', ...STAGE_KEYS, 'stage_at', 'stage_changed_at', 'created_at', 'updated_at']
+const OPPORTUNITY_COLUMNS = ['id', 'contact_id', 'title', 'name', ...STAGE_KEYS, 'status', 'stage_at', 'stage_changed_at', 'created_at', 'updated_at']
 const CONTACT_COLUMNS = ['id', 'name', 'full_name', 'email', 'email_address', 'phone', 'phone_number', 'whatsapp', 'mobile']
 
 const existingColumns = (sample: Row, candidates: string[]) => candidates.filter((column) => column in sample).join(',')
@@ -50,7 +50,9 @@ export function getAureliaOnboarding(): Promise<AureliaOnboardingData> {
 async function loadAureliaOnboarding(): Promise<AureliaOnboardingData> {
   let crm: ReturnType<typeof createCrmClient>
   try {
-    crm = createCrmClient()
+    // Con la key de servidor se ven todas las oportunidades (también perdidas o
+    // ganadas), que la key pública puede no devolver. Si no está, se usa la pública.
+    crm = process.env.SUPABASE_AURELIA_CRM_SERVICE_ROLE_KEY?.trim() ? createCrmWriteClient() : createCrmClient()
   } catch (error) {
     return { available: false, message: error instanceof Error ? error.message : 'No se pudo conectar con el CRM de Aurelia.' }
   }
@@ -111,6 +113,7 @@ async function loadAureliaOnboarding(): Promise<AureliaOnboardingData> {
         stageAt: text(row, ['stage_at', 'stage_changed_at']),
         createdAt: text(row, ['created_at']),
         updatedAt: text(row, ['updated_at']),
+        status: text(row, ['status']),
         contact: {
           id: contactId,
           name: contact ? text(contact, ['name', 'full_name']) : null,
