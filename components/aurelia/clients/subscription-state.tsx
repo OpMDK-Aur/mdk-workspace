@@ -32,6 +32,7 @@ export function effectiveSubscription(client: AureliaClient, followup: Onboardin
 export const SUBSCRIPTION_TONE: Record<SubscriptionState, string> = {
   activo: '',
   trial: '',
+  en_configuracion: 'border-chart-3/40 bg-chart-3/10 text-chart-3',
   inactivo: 'text-muted-foreground',
   solicita_cancelacion: 'border-destructive/40 bg-destructive/10 text-destructive',
   solicita_bajar_plan: 'border-status-amarillo/40 bg-status-amarillo/10 text-status-amarillo',

@@ -32,6 +32,7 @@ export const PROCESS_MIGRATION_MESSAGE = 'Para marcar VPO / NPO falta correr scr
 export const SUBSCRIPTION_STATES = [
   { id: 'activo', label: 'Activo' },
   { id: 'trial', label: 'Trial' },
+  { id: 'en_configuracion', label: 'En configuración' },
   { id: 'inactivo', label: 'Inactivo' },
   { id: 'solicita_cancelacion', label: 'Solicita cancelación' },
   { id: 'solicita_bajar_plan', label: 'Solicita bajar plan' },
@@ -43,6 +44,7 @@ export const subscriptionStateLabel = (state: SubscriptionState) => SUBSCRIPTION
 /** Estado que corresponde según Aurelia cuando el equipo no eligió uno. */
 export const derivedSubscriptionState = (status: string): SubscriptionState => (status === 'active' || status === 'past_due' ? 'activo' : status === 'trial' ? 'trial' : 'inactivo')
 export const SUBSCRIPTION_MIGRATION_MESSAGE = 'Para cambiar el estado de la suscripción falta correr scripts/aurelia-estado-suscripcion.sql.'
+export const SUBSCRIPTION_VALUES_MIGRATION_MESSAGE = 'Para usar el estado "En configuración" falta correr scripts/aurelia-estado-en-configuracion.sql.'
 
 export type ManualHealth = 'critical' | 'warning' | 'ok'
 export const isManualHealth = (value: unknown): value is ManualHealth => value === 'critical' || value === 'warning' || value === 'ok'
@@ -120,6 +122,9 @@ export type DevCommentsData =
 export const COMMENTS_MIGRATION_MESSAGE = 'Todavía no se creó la tabla de comentarios (falta correr scripts/aurelia-tareas-prioridad-comentarios.sql).'
 
 /** Error de PostgREST cuando se escribe una columna que todavía no existe (p. ej. `prioridad`). */
+/** El valor no está permitido por un CHECK de la base (falta la migración que lo agrega). */
+export const isCheckViolation = (error: { code?: string; message: string }) => error.code === '23514' || /violates check constraint/i.test(error.message)
+
 export const isMissingColumn = (error: { code?: string; message: string }) =>
   error.code === 'PGRST204' || error.code === '42703' || /could not find the '.+' column/i.test(error.message)
 
