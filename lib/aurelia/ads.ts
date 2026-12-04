@@ -5,12 +5,14 @@ import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import {
   PLATFORM_LABEL,
   customConversionId,
+  uniqueIds,
   mergeConversions,
-  metaConversions,
+  metaResultConversions,
+  resultType,
   type AdsPlatform,
   type AureliaAdsData,
   type ConversionItem,
-  type MetaAction,
+  type MetaResult,
   type PlatformSpend,
 } from './ads-shared'
 
@@ -45,21 +47,59 @@ async function metaJson(path: string, params: Record<string, string>) {
   return body
 }
 
+type MetaCampaignRow = { campaign_id: string; spend?: string; results?: MetaResult[] }
+
+async function metaPages<T>(path: string, params: Record<string, string>): Promise<T[]> {
+  let body = await metaJson(path, params)
+  const rows: T[] = [...(body.data ?? [])]
+  while (body.paging?.next) {
+    const response = await fetch(body.paging.next, { cache: 'no-store' })
+    body = await response.json().catch(() => null)
+    if (!response.ok || !body || body.error) throw new Error(body?.error?.message ?? `HTTP ${response.status}`)
+    rows.push(...(body.data ?? []))
+  }
+  return rows
+}
+
+/**
+ * Ads Manager oculta por defecto las campañas archivadas y eliminadas, y
+ * Insights ignora el filtro por estado: se consulta el estado de cada campaña.
+ */
+const HIDDEN_CAMPAIGN_STATUSES = new Set(['ARCHIVED', 'DELETED'])
+
+async function visibleCampaignIds(campaignIds: string[]): Promise<Set<string>> {
+  const visible = new Set<string>()
+  for (let index = 0; index < campaignIds.length; index += 50) {
+    const chunk = campaignIds.slice(index, index + 50)
+    const statuses: Record<string, { effective_status?: string }> = await metaJson('', { ids: chunk.join(','), fields: 'effective_status' })
+    for (const id of chunk) {
+      const status = statuses[id]?.effective_status
+      if (status && !HIDDEN_CAMPAIGN_STATUSES.has(status)) visible.add(id)
+    }
+  }
+  return visible
+}
+
 async function metaAccount(rawId: string, since: string, until: string): Promise<AccountResult> {
   const id = `act_${rawId.replace(/^act_/, '')}`
   try {
-    const [account, insights] = await Promise.all([
+    const [account, rows] = await Promise.all([
       metaJson(id, { fields: 'currency' }),
-      metaJson(`${id}/insights`, { level: 'account', fields: 'spend,actions', time_range: JSON.stringify({ since, until }) }),
+      metaPages<MetaCampaignRow>(`${id}/insights`, { level: 'campaign', fields: 'campaign_id,spend,results', time_range: JSON.stringify({ since, until }), limit: '500' }),
     ])
-    const row = insights.data?.[0] ?? {}
-    const actions: MetaAction[] = row.actions ?? []
+    const visible = await visibleCampaignIds([...new Set(rows.map((row) => row.campaign_id))])
+    const campaigns = rows.filter((row) => visible.has(row.campaign_id))
     const customNames = new Map<string, string>()
-    if (actions.some((action) => customConversionId(action.action_type))) {
+    if (campaigns.some((row) => row.results?.some((result) => result.indicator && customConversionId(resultType(result.indicator))))) {
       const custom = await metaJson(`${id}/customconversions`, { fields: 'id,name', limit: '200' }).catch(() => null)
       for (const item of custom?.data ?? []) customNames.set(String(item.id), String(item.name))
     }
-    return { spend: parseFloat(row.spend ?? '0') || 0, currency: account.currency ?? null, conversions: metaConversions(actions, customNames), error: null }
+    return {
+      spend: campaigns.reduce((sum, row) => sum + (parseFloat(row.spend ?? '0') || 0), 0),
+      currency: account.currency ?? null,
+      conversions: campaigns.flatMap((row) => metaResultConversions(row.results, customNames)),
+      error: null,
+    }
   } catch (error) {
     return failed(`Meta ${id}: ${error instanceof Error ? error.message : 'error desconocido'}`)
   }
@@ -120,9 +160,10 @@ export async function getAureliaAds(since: string, until: string): Promise<Aurel
   }
 
   const [client] = clients
+  // La misma cuenta puede estar cargada como `act_123` y `123` (o con y sin guiones): se cuenta una vez.
   const ids: Record<AdsPlatform, string[]> = {
-    meta: parseIds(client.meta_ads_account_id, client.meta_ads_account_ids),
-    google: parseIds(client.google_ads_customer_id, client.google_ads_customer_ids),
+    meta: uniqueIds(parseIds(client.meta_ads_account_id, client.meta_ads_account_ids), (id) => id.replace(/^act_/, '')),
+    google: uniqueIds(parseIds(client.google_ads_customer_id, client.google_ads_customer_ids), (id) => id.replace(/-/g, '')),
   }
   if (ids.meta.length === 0 && ids.google.length === 0) {
     return { available: false, message: `El cliente "${client.nombre_del_negocio}" no tiene cuentas de ${PLATFORM_LABEL.meta} ni de ${PLATFORM_LABEL.google} cargadas.` }
