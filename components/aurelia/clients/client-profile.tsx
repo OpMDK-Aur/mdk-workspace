@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Construction, Play, Square } from 'lucide-react'
+import { ArrowLeft, Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -18,25 +18,12 @@ import { HealthBadge } from '../controller/controller-ui'
 import { useNow } from '../use-aurelia-time'
 import { MaterialSymbolsStylesheet, SignalList } from './client-signals'
 import { ClientProfileFollowup, OnboardingDates } from './client-profile-followup'
+import { ClientSurveys } from './client-surveys'
 import { ClientProfileSummary } from './client-profile-summary'
 import { ClientTranscripts } from './client-transcripts'
 import { useMessageAnalysis } from './message-analysis'
 import { useClientActions } from './use-client-actions'
 
-function UnderConstruction({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center">
-      <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
-        <Construction className="size-5" />
-      </span>
-      <div className="flex flex-col gap-1">
-        <p className="font-semibold text-foreground">{title}</p>
-        <Badge variant="secondary" className="self-center">En construcción</Badge>
-      </div>
-      <p className="max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">{description}</p>
-    </div>
-  )
-}
 
 type Props = {
   client: AureliaClient
@@ -148,7 +135,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
             <AureliaClientSubscription client={client} currency={currency} />
           </TabsContent>
           <TabsContent value="encuestas" className="max-w-3xl">
-            <UnderConstruction title="Encuestas de satisfacción" description="Acá vas a ver y cargar las encuestas NPS del cliente. Las notas que ya estaban cargadas se conservan." />
+            <ClientSurveys client={target} followup={actions.followupByClient.get(client.id)} ready={Boolean(actions.followupReady)} onChanged={() => actions.followup.mutate()} />
           </TabsContent>
         </Tabs>
 
