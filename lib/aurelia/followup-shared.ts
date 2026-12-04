@@ -8,8 +8,15 @@ export type OnboardingFollowup = {
   primeraReunion: string | null
   cierreOnboarding: string | null
   encuestas: Survey[]
+  /** Estado elegido a mano; null = se usa el calculado por las alertas. */
+  estadoManual: ManualHealth | null
+  estadoManualAt: string | null
   updatedAt: string | null
 }
+
+export type ManualHealth = 'critical' | 'warning' | 'ok'
+export const isManualHealth = (value: unknown): value is ManualHealth => value === 'critical' || value === 'warning' || value === 'ok'
+export const HEALTH_MIGRATION_MESSAGE = 'Para cambiar el estado a mano falta correr scripts/aurelia-estado-manual.sql.'
 
 export type OnboardingObservation = {
   id: string
@@ -98,6 +105,8 @@ export const emptyFollowup = (clientId: string, clientName: string | null = null
   primeraReunion: null,
   cierreOnboarding: null,
   encuestas: Array.from({ length: SURVEY_COUNT }, () => ({ fecha: null, nota: null })),
+  estadoManual: null,
+  estadoManualAt: null,
   updatedAt: null,
 })
 

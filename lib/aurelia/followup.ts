@@ -6,6 +6,7 @@ import {
   isDevCategory,
   isDevStage,
   isMissingTable,
+  isManualHealth,
   COMMENTS_MIGRATION_MESSAGE,
   type AureliaDevData,
   type DevComment,
@@ -55,6 +56,8 @@ const toFollowup = (row: Row): OnboardingFollowup => ({
     const nota = row[`encuesta_${index + 1}_nota`]
     return { fecha: str(row[`encuesta_${index + 1}_fecha`]), nota: typeof nota === 'number' ? nota : null }
   }),
+  estadoManual: isManualHealth(row.estado_manual) ? row.estado_manual : null,
+  estadoManualAt: str(row.estado_manual_at),
   updatedAt: str(row.updated_at),
 })
 

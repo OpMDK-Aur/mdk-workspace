@@ -1,8 +1,18 @@
 'use client'
 
 import { useDeferredValue, useMemo, useState } from 'react'
-import { AlertTriangle, Loader2 } from 'lucide-react'
+import { AlertTriangle, LayoutGrid, List, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { setClientHealth } from '@/app/actions/aurelia-followup'
+import { emptyFollowup, type OnboardingFollowup } from '@/lib/aurelia/followup-shared'
+import type { ClientHealth } from '@/lib/aurelia/controller-shared'
+import type { DirectoryRow } from '@/lib/aurelia/client-directory'
 import { cn } from '@/lib/utils'
+import { HEALTH_LABEL } from '../controller/controller-ui'
+import { useAureliaFollowup } from '../use-aurelia-followup'
+import { ClientDirectoryGrid } from './client-directory-grid'
+import type { RowActions } from './client-directory-table'
 import type { AureliaDataset } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
 import { emptyClientActivity, emptyClientConfig, type ControllerConfigData } from '@/lib/aurelia/controller-shared'
@@ -30,8 +40,41 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const [filters, setFilters] = useState<DirectoryFilters>(DEFAULT_FILTERS)
   const [moreOpen, setMoreOpen] = useState(false)
   const deferredFilters = useDeferredValue(filters)
+  const [layout, setLayout] = useState<'list' | 'grid'>('list')
   const analysis = useMessageAnalysis()
+  const followup = useAureliaFollowup()
   const configReady = 'byClient' in config ? config : null
+  const followupReady = followup.data?.available ? followup.data : null
+  const followupByClient = useMemo(() => new Map((followupReady?.followups ?? []).map((item) => [item.clientId, item])), [followupReady])
+
+  const changeHealth = async (row: DirectoryRow, health: ClientHealth | null) => {
+    if (!followupReady) {
+      toast.error('Todavía se está cargando el seguimiento. Probá de nuevo en unos segundos.')
+      return
+    }
+    const at = new Date().toISOString()
+    const patch = (item: OnboardingFollowup) => ({ ...item, estadoManual: health, estadoManualAt: health ? at : null })
+    const exists = followupReady.followups.some((item) => item.clientId === row.client.id)
+    const optimistic = {
+      ...followupReady,
+      followups: exists
+        ? followupReady.followups.map((item) => (item.clientId === row.client.id ? patch(item) : item))
+        : [...followupReady.followups, patch(emptyFollowup(row.client.id, row.client.name))],
+    }
+    try {
+      await followup.mutate(
+        async () => {
+          const result = await setClientHealth({ clientId: row.client.id, clientName: row.client.name, health })
+          if (result.error) throw new Error(result.error)
+          return optimistic
+        },
+        { optimisticData: optimistic, rollbackOnError: true, revalidate: true },
+      )
+      toast.success(health ? `${row.client.name}: estado ${HEALTH_LABEL[health]}` : `${row.client.name}: estado automático`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo cambiar el estado.')
+    }
+  }
 
   const stages = useMemo(() => (onboarding.available ? [...onboarding.stages].sort((a, b) => a.position - b.position) : []), [onboarding])
 
@@ -45,13 +88,23 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         activityHours: analysis.ready?.hours ?? null,
         emptyConfig: emptyClientConfig,
         emptyActivity: emptyClientActivity,
+        followupByClient,
       }),
-    [dataset.clients, onboarding, configReady, analysis.ready],
+    [dataset.clients, onboarding, configReady, analysis.ready, followupByClient],
   )
 
   const filtered = useMemo(() => rows.filter((row) => matchesFilters(row, deferredFilters)), [rows, deferredFilters])
   const counts = useMemo(() => Object.fromEntries(QUICK_VIEWS.map((item) => [item.id, filtered.filter(item.test).length])) as Record<QuickView, number>, [filtered])
   const visible = useMemo(() => sortRows(filtered.filter(QUICK_VIEWS.find((item) => item.id === view)?.test ?? (() => true))), [filtered, view])
+
+  const rowActions: RowActions = {
+    runningClientId: actions.running?.clientId ?? null,
+    timerPending: actions.time.pending,
+    onToggleTimer: (row) => actions.toggleTimer({ id: row.client.id, name: row.client.name }),
+    onNewTask: actions.newTask ? (row) => actions.newTask?.({ id: row.client.id, name: row.client.name }) : null,
+    onComment: actions.openFollowup ? (row) => actions.openFollowup?.({ id: row.client.id, name: row.client.name }) : null,
+    onHealthChange: (row, health) => void changeHealth(row, health),
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,22 +154,31 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         <p className="text-sm text-muted-foreground" aria-live="polite">
           <span className="font-medium tabular-nums text-foreground">{visible.length}</span> de {rows.length} clientes
         </p>
-        <DirectoryHelp config={configReady} activity={analysis.activity} analyzing={analysis.analyzing} />
+        <div className="flex items-center gap-1">
+          <DirectoryHelp config={configReady} activity={analysis.activity} analyzing={analysis.analyzing} />
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={layout}
+            onValueChange={(value) => value && setLayout(value as 'list' | 'grid')}
+            aria-label="Forma de ver los clientes"
+          >
+            <ToggleGroupItem value="list" aria-label="Vista de lista" title="Lista">
+              <List className="size-4" aria-hidden="true" />
+            </ToggleGroupItem>
+            <ToggleGroupItem value="grid" aria-label="Vista de tarjetas" title="Tarjetas">
+              <LayoutGrid className="size-4" aria-hidden="true" />
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </div>
 
-      <ClientDirectoryTable
-        rows={visible}
-        stages={stages}
-        currency={dataset.currency}
-        configLoaded={Boolean(configReady)}
-        actions={{
-          runningClientId: actions.running?.clientId ?? null,
-          timerPending: actions.time.pending,
-          onToggleTimer: (row) => actions.toggleTimer({ id: row.client.id, name: row.client.name }),
-          onNewTask: actions.newTask ? (row) => actions.newTask?.({ id: row.client.id, name: row.client.name }) : null,
-          onComment: actions.openFollowup ? (row) => actions.openFollowup?.({ id: row.client.id, name: row.client.name }) : null,
-        }}
-      />
+      {layout === 'list' ? (
+        <ClientDirectoryTable rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} />
+      ) : (
+        <ClientDirectoryGrid rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} />
+      )}
     </div>
   )
 }

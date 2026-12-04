@@ -2,6 +2,7 @@ import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
 import { STALLED_AFTER_DAYS, daysSince, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
+import { latestSurvey, type OnboardingFollowup, type Survey } from './followup-shared'
 
 export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
 export type ClientSignal = { key: SignalKey; count: number | null }
@@ -50,9 +51,14 @@ export type DirectoryRow = {
   config: ClientConfig
   activity: ClientActivity | null
   alerts: ControllerAlert[]
+  /** Estado que se muestra: el manual si el equipo eligió uno, si no el calculado. */
   health: ClientHealth
+  computedHealth: ClientHealth
+  manualHealth: ClientHealth | null
   signals: ClientSignal[]
   onboarding: ClientOnboarding
+  /** Última encuesta con nota (null si nunca respondió). */
+  nps: (Survey & { index: number }) | null
 }
 
 export function buildDirectoryRows({
@@ -63,6 +69,7 @@ export function buildDirectoryRows({
   activityHours,
   emptyConfig,
   emptyActivity,
+  followupByClient = null,
   now = Date.now(),
 }: {
   clients: AureliaClient[]
@@ -72,6 +79,7 @@ export function buildDirectoryRows({
   activityHours: number | null
   emptyConfig: () => ClientConfig
   emptyActivity: () => ClientActivity
+  followupByClient?: Map<string, OnboardingFollowup> | null
   now?: number
 }): DirectoryRow[] {
   const visible = clients.filter((client) => !isInternalAccount(client))
@@ -81,14 +89,20 @@ export function buildDirectoryRows({
     const config = configByClient?.[client.id] ?? emptyConfig()
     const activity = activityByClient ? (activityByClient[client.id] ?? emptyActivity()) : null
     const alerts = configByClient ? evaluateClient(config, activity, activityHours, now) : []
+    const followup = followupByClient?.get(client.id)
+    const computedHealth = healthOf(alerts)
+    const manualHealth = followup?.estadoManual ?? null
     return {
       client,
       config,
       activity,
       alerts,
-      health: healthOf(alerts),
+      health: manualHealth ?? computedHealth,
+      computedHealth,
+      manualHealth,
       signals: signalsFor(config, alerts),
       onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
+      nps: latestSurvey(followup),
     }
   })
 }

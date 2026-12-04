@@ -4,7 +4,7 @@ import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import { getAureliaViewer } from '@/lib/aurelia/access'
 import { AURELIA_SUPABASE_PAUSED, PAUSED_MESSAGE } from '@/lib/aurelia/supabase-pause'
 import { DEV_COMMENTS_TABLE, DEV_TASKS_TABLE, FOLLOWUP_TABLE, OBSERVATIONS_TABLE } from '@/lib/aurelia/followup'
-import { COMMENTS_MIGRATION_MESSAGE, MIGRATION_MESSAGE, SURVEY_COUNT, isMissingColumn, isDevCategory, isDevStage, isMissingTable, parseDateOnly, parseScore, type DevCategory, type DevStage, type Survey } from '@/lib/aurelia/followup-shared'
+import { COMMENTS_MIGRATION_MESSAGE, HEALTH_MIGRATION_MESSAGE, isManualHealth, MIGRATION_MESSAGE, SURVEY_COUNT, isMissingColumn, isDevCategory, isDevStage, isMissingTable, parseDateOnly, parseScore, type DevCategory, type DevStage, type Survey } from '@/lib/aurelia/followup-shared'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
 import { MAX_COMMENT_CHARS } from '@/lib/aurelia/comment-format'
 import { notifyMentions } from '@/lib/aurelia/comment-notify'
@@ -78,6 +78,25 @@ export async function saveOnboardingFollowup(input: { clientId: string; clientNa
       actualizado_por: viewer.userId,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'aurelia_client_id' })
+    check(error)
+  })
+}
+
+/** Fija el estado del cliente a mano, o lo devuelve al calculado con `null`. */
+export async function setClientHealth(input: { clientId: string; clientName: string | null; health: string | null }): Promise<Result> {
+  return run(async () => {
+    const viewer = await requireViewer()
+    const clientId = validateClientId(input.clientId, true)
+    if (input.health !== null && !isManualHealth(input.health)) throw new Error('Estado inválido.')
+    const manual = input.health !== null
+    const { error } = await createAdminClient().from(FOLLOWUP_TABLE).upsert({
+      aurelia_client_id: clientId,
+      aurelia_client_name: cleanText(input.clientName, 200),
+      estado_manual: manual ? input.health : null,
+      estado_manual_por: manual ? viewer.userId : null,
+      estado_manual_at: manual ? new Date().toISOString() : null,
+    }, { onConflict: 'aurelia_client_id' })
+    if (error && isMissingColumn(error)) throw new Error(HEALTH_MIGRATION_MESSAGE)
     check(error)
   })
 }
