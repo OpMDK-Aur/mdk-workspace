@@ -56,9 +56,11 @@ type Props = {
   onCreateTask: ((titulo: string, descripcion: string) => void) | null
   /** Fechas de inicio y cierre del onboarding (se guardan en MDK, no dependen del CRM). */
   dates?: React.ReactNode
+  /** Selector VPO / NPO junto al título. */
+  process?: React.ReactNode
 }
 
-export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCreateTask, dates }: Props) {
+export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCreateTask, dates, process }: Props) {
   const { config, activity, alerts, onboarding } = row
   const summary = onboardingSummary(onboarding, stages)
   const status = onboarding.match?.status ?? null
@@ -69,7 +71,10 @@ export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCr
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <CardTitle className="text-base font-medium">Onboarding</CardTitle>
+          <div className="flex items-center gap-3">
+            <CardTitle className="text-base font-medium">Onboarding</CardTitle>
+            {process}
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             {statusLabel && (
               <span className={cn('rounded-md border px-2 py-0.5 text-xs font-medium', lost ? 'border-destructive/30 bg-destructive/10 text-destructive' : 'bg-muted text-foreground')}>

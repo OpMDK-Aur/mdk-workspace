@@ -15,8 +15,19 @@ export type OnboardingFollowup = {
   estadoSuscripcion: SubscriptionState | null
   /** Fecha en que se cancela la suscripción (cuando el cliente la solicitó). */
   fechaCancelacion: string | null
+  /** VPO (viejo proceso) o NPO (nuevo proceso de onboarding); null = sin definir. */
+  procesoOnboarding: OnboardingProcess | null
   updatedAt: string | null
 }
+
+export const ONBOARDING_PROCESSES = [
+  { id: 'vpo', label: 'VPO', description: 'Viejo proceso de onboarding' },
+  { id: 'npo', label: 'NPO', description: 'Nuevo proceso de onboarding' },
+] as const
+export type OnboardingProcess = (typeof ONBOARDING_PROCESSES)[number]['id']
+export const isOnboardingProcess = (value: unknown): value is OnboardingProcess => value === 'vpo' || value === 'npo'
+export const onboardingProcessInfo = (process: OnboardingProcess) => ONBOARDING_PROCESSES.find((item) => item.id === process) ?? ONBOARDING_PROCESSES[0]
+export const PROCESS_MIGRATION_MESSAGE = 'Para marcar VPO / NPO falta correr scripts/aurelia-proceso-onboarding.sql.'
 
 export const SUBSCRIPTION_STATES = [
   { id: 'activo', label: 'Activo' },
@@ -128,6 +139,7 @@ export const emptyFollowup = (clientId: string, clientName: string | null = null
   estadoManualAt: null,
   estadoSuscripcion: null,
   fechaCancelacion: null,
+  procesoOnboarding: null,
   updatedAt: null,
 })
 

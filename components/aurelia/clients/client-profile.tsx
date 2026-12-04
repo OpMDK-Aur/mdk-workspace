@@ -24,6 +24,7 @@ import { ClientTranscripts } from './client-transcripts'
 import { useMessageAnalysis } from './message-analysis'
 import { useClientActions } from './use-client-actions'
 import { SUBSCRIPTION_TONE, SubscriptionStateFields, effectiveSubscription } from './subscription-state'
+import { OnboardingProcessControl } from './onboarding-process'
 import { formatDay } from '@/lib/aurelia/followup-shared'
 
 
@@ -51,8 +52,9 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
         activityHours: analysis.ready?.hours ?? null,
         emptyConfig: emptyClientConfig,
         emptyActivity: emptyClientActivity,
+        followupByClient: actions.followupByClient,
       }),
-    [client, onboarding, configReady, analysis.ready],
+    [client, onboarding, configReady, analysis.ready, actions.followupByClient],
   )
 
   const target = { id: client.id, name: client.name }
@@ -132,6 +134,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
               configLoaded={Boolean(configReady)}
               analysis={analysis}
               onCreateTask={actions.newTask ? (titulo, descripcion) => actions.newTask?.(target, { titulo, descripcion }) : null}
+              process={<OnboardingProcessControl client={target} process={clientFollowup?.procesoOnboarding ?? null} ready={Boolean(actions.followupReady)} onChanged={() => actions.followup.mutate()} />}
               dates={actions.followupReady ? <OnboardingDates client={target} followup={actions.followupByClient.get(client.id)} onChanged={() => actions.followup.mutate()} /> : null}
             />
           </TabsContent>

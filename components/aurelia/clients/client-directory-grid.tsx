@@ -7,6 +7,7 @@ import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { DirectoryRow } from '@/lib/aurelia/client-directory'
 import { cn } from '@/lib/utils'
 import { ClientHealthControl, LatestNps } from './client-health-control'
+import { OnboardingProcessBadge } from './onboarding-process'
 import { QuickAction, clientHref, type RowActions } from './client-directory-table'
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
@@ -44,7 +45,12 @@ export function ClientDirectoryGrid({ rows, stages, currency, actions, configLoa
               </div>
             </div>
 
-            <OnboardingProgress onboarding={row.onboarding} stages={stages} />
+            <div className="flex items-start gap-2">
+              <OnboardingProcessBadge process={row.process} className="mt-px" />
+              <div className="min-w-0 flex-1">
+                <OnboardingProgress onboarding={row.onboarding} stages={stages} />
+              </div>
+            </div>
 
             <div className="relative z-10 mt-auto flex items-center justify-between gap-2 border-t pt-2">
               <div className="flex min-w-0 items-center gap-2">

@@ -2,7 +2,7 @@ import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
 import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
-import { latestSurvey, type OnboardingFollowup, type Survey } from './followup-shared'
+import { latestSurvey, type OnboardingFollowup, type OnboardingProcess, type Survey } from './followup-shared'
 
 export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
 export type ClientSignal = { key: SignalKey; count: number | null }
@@ -59,6 +59,8 @@ export type DirectoryRow = {
   onboarding: ClientOnboarding
   /** Última encuesta con nota (null si nunca respondió). */
   nps: (Survey & { index: number }) | null
+  /** VPO / NPO; null si todavía no se marcó. */
+  process: OnboardingProcess | null
 }
 
 export function buildDirectoryRows({
@@ -103,6 +105,7 @@ export function buildDirectoryRows({
       signals: signalsFor(config, alerts),
       onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
       nps: latestSurvey(followup),
+      process: followup?.procesoOnboarding ?? null,
     }
   })
 }
@@ -117,7 +120,7 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
 export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)
 
 export type StatusFilter = 'active' | 'churned' | 'all'
-export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none'
+export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none' | 'vpo' | 'npo' | 'no_process'
 
 export type DirectoryFilters = {
   search: string
@@ -177,6 +180,9 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false
   if (filters.onboarding === 'completed' && onboarding.state !== 'completed') return false
   if (filters.onboarding === 'none' && onboarding.state !== 'none') return false
+  if (filters.onboarding === 'vpo' && row.process !== 'vpo') return false
+  if (filters.onboarding === 'npo' && row.process !== 'npo') return false
+  if (filters.onboarding === 'no_process' && row.process !== null) return false
   if (filters.stageId && onboarding.match?.stage?.id !== filters.stageId) return false
 
   const min = toAmount(filters.minAmount)

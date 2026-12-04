@@ -11,6 +11,7 @@ import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { DirectoryRow } from '@/lib/aurelia/client-directory'
 import type { ClientHealth } from '@/lib/aurelia/controller-shared'
 import { ClientHealthControl, LatestNps } from './client-health-control'
+import { OnboardingProcessBadge } from './onboarding-process'
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
 
@@ -81,7 +82,10 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
                     </div>
                   </TableCell>
                   <TableCell>
-                    <OnboardingProgress onboarding={row.onboarding} stages={stages} />
+                    <div className="flex items-start gap-2">
+                      <OnboardingProcessBadge process={row.process} className="mt-px" />
+                      <OnboardingProgress onboarding={row.onboarding} stages={stages} />
+                    </div>
                   </TableCell>
                   <TableCell>
                     <LatestNps nps={row.nps} />
