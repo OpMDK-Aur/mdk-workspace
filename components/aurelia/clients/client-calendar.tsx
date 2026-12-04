@@ -9,12 +9,13 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 import type { AureliaClient } from '@/lib/aurelia/metrics'
 import { argentinaDay, buildCalendarEvents, monthGrid, type CalendarEvent } from '@/lib/aurelia/calendar'
-import type { AureliaCalendarMeeting } from '@/lib/aurelia/calendar-meetings'
+import { meetingTime, type AureliaCalendarMeeting, type UnlinkedCalendarMeeting } from '@/lib/aurelia/calendar-meetings'
 import { useAureliaCalendar } from '../use-aurelia-calendar'
 import { CalendarSyncStatus } from './calendar-sync-status'
 import { clientHref } from './client-directory-table'
 
 const EMPTY_MEETINGS: AureliaCalendarMeeting[] = []
+const EMPTY_UNLINKED: UnlinkedCalendarMeeting[] = []
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const MAX_PER_DAY = 3
 
@@ -27,15 +28,20 @@ const meetingKey = (event: CalendarEvent, index: number) => `${event.clientId}-$
 
 /** Reunión dentro de la celda del día: un clic abre la videollamada (o el evento) en otra pestaña. */
 function MeetingChip({ event }: { event: CalendarEvent }) {
+  const linked = Boolean(event.clientId)
   const content = (
     <>
       <span className="shrink-0 tabular-nums text-muted-foreground">{event.time}</span>
-      <span className="truncate text-foreground">{event.clientName}</span>
+      <span className={cn('truncate', linked ? 'text-foreground' : 'text-muted-foreground')}>{event.clientName}</span>
     </>
   )
-  const className = 'flex w-full min-w-0 items-center gap-1.5 rounded bg-primary/10 px-1.5 py-0.5 text-left text-xs hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-  const title = `${event.time} · ${event.detail ?? 'Reunión'} · ${event.clientName}`
+  const className = cn(
+    'flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    linked ? 'bg-primary/10 hover:bg-primary/20' : 'bg-muted hover:bg-muted/70',
+  )
+  const title = linked ? `${event.time} · ${event.detail ?? 'Reunión'} · ${event.clientName}` : `${event.time} · ${event.detail ?? 'Reunión'} · sin cliente vinculado`
   if (!event.url) {
+    if (!linked) return <span className={className} title={title}>{content}</span>
     return (
       <Link href={clientHref(event.clientId)} className={className} title={title}>
         {content}
@@ -59,9 +65,13 @@ function DayMeetingList({ events }: { events: CalendarEvent[] }) {
           <span className="w-11 shrink-0 text-sm font-semibold tabular-nums text-foreground">{event.time}</span>
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm text-foreground">{event.detail ?? 'Reunión'}</span>
-            <Link href={clientHref(event.clientId)} className="w-fit truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
-              {event.clientName}
-            </Link>
+            {event.clientId ? (
+              <Link href={clientHref(event.clientId)} className="w-fit truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
+                {event.clientName}
+              </Link>
+            ) : (
+              <span className="text-xs italic text-muted-foreground">Sin cliente vinculado</span>
+            )}
           </div>
           {event.url && (
             <Button asChild size="sm" className="h-8 shrink-0 gap-1.5">
@@ -84,7 +94,15 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
   const [cursor, setCursor] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) - 1 }))
 
   const meetings = calendar.data?.available ? calendar.data.meetings : EMPTY_MEETINGS
-  const events = useMemo(() => buildCalendarEvents(clients, [], meetings).filter((event) => event.type === 'calendario'), [clients, meetings])
+  const unlinked = calendar.data?.available ? calendar.data.unlinked ?? EMPTY_UNLINKED : EMPTY_UNLINKED
+  const events = useMemo(() => {
+    const linked = buildCalendarEvents(clients, [], meetings).filter((event) => event.type === 'calendario')
+    const loose: CalendarEvent[] = unlinked.flatMap((meeting) => {
+      const day = argentinaDay(meeting.start)
+      return day ? [{ day, type: 'calendario' as const, clientId: '', clientName: meeting.title, detail: meeting.title, time: meetingTime(meeting.start), url: meeting.meetUrl ?? meeting.calendarUrl }] : []
+    })
+    return [...linked, ...loose].sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? ''))
+  }, [clients, meetings, unlinked])
 
   const monthKey = `${cursor.year}-${String(cursor.month + 1).padStart(2, '0')}`
   const weeks = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor])

@@ -41,5 +41,5 @@ export async function GET() {
   if (!dataset.available) return reply({ available: false, message: dataset.message })
 
   const clients = dataset.clients.filter((client) => !isInternalAccount(client)).map((client) => ({ id: client.id, name: client.name, email: client.email }))
-  return reply({ available: true, meetings: matchCalendarMeetings(events.events, clients), syncedAt: new Date().toISOString() })
+  return reply({ available: true, ...matchCalendarMeetings(events.events, clients), syncedAt: new Date().toISOString() })
 }
