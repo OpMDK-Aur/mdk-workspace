@@ -16,8 +16,24 @@ const clients = [
 ]
 
 describe('matchCalendarMeetings', () => {
+  it('matches names loosely after an "Onboarding N/M -" prefix and keeps the rest as unlinked', () => {
+    const { meetings, unlinked } = matchCalendarMeetings(
+      [
+        event({ id: 'e1', summary: 'Onboarding 1/4 - Panaderia Luna SRL' }),
+        event({ id: 'e2', summary: 'Onboarding 1/4 - Carhué', attendees: [{ email: 'erika@soyaurelia.com' }] }),
+        event({ id: 'e3', summary: 'Reunión de Soporte' }),
+      ],
+      clients,
+    )
+    expect(meetings.map((meeting) => [meeting.eventId, meeting.clientId])).toEqual([
+      ['e1', 'c2'],
+      ['e2', 'c1'],
+    ])
+    expect(unlinked.map((meeting) => meeting.eventId)).toEqual(['e3'])
+  })
+
   it('links by guest email first, then by name in the title', () => {
-    const meetings = matchCalendarMeetings(
+    const { meetings } = matchCalendarMeetings(
       [
         event({ id: 'e1', summary: 'Seguimiento', attendees: [{ email: 'yo@mdk.com', self: true }, { email: 'HOLA@carhue.com' }] }),
         event({ id: 'e2', summary: 'Onboarding Panaderia Luna', start: { dateTime: '2026-12-09T13:00:00Z' } }),
@@ -32,7 +48,7 @@ describe('matchCalendarMeetings', () => {
   })
 
   it('skips cancelled, all-day and declined events', () => {
-    const meetings = matchCalendarMeetings(
+    const { meetings } = matchCalendarMeetings(
       [
         event({ id: 'cancelled', summary: 'Carhue', status: 'cancelled' }),
         event({ id: 'all-day', summary: 'Carhue', start: { date: '2026-12-10' }, end: { date: '2026-12-11' } }),
