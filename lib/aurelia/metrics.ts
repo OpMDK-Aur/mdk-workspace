@@ -166,6 +166,13 @@ const startedPaying = (client: AureliaClient, range: DateRange) => inRange(paidF
 const isAlta = (client: AureliaClient, range: DateRange) => startedPaying(client, range) && isRegistro(client, range)
 /** Activación: la cuenta ya existía antes del período y empezó a pagar en el período. */
 const isActivation = (client: AureliaClient, range: DateRange) => startedPaying(client, range) && !isRegistro(client, range)
+/**
+ * Nueva y vigente: empezó a pagar en el período (alta o activación) y al
+ * terminar el período seguía pagando. Es el MRR nuevo sin el acumulado de
+ * cuentas que ya pagaban antes.
+ */
+const isNewStillPaying = (client: AureliaClient, range: DateRange) =>
+  startedPaying(client, range) && (client.status !== 'churned' || time(client.churnedAt) >= range.end.getTime())
 const isBaja = (client: AureliaClient, range: DateRange) => client.status === 'churned' && inRange(client.churnedAt, range)
 /** Baja de un cliente que llegó a pagar al menos una vez (tiene una suscripción cobrada en su historial). */
 const isBajaPaga = (client: AureliaClient, range: DateRange) => isBaja(client, range) && client.activatedAt !== null && !isInternalAccount(client)
@@ -209,6 +216,10 @@ export type PeriodMetrics = {
   pagandoPeriodo: number
   /** MRR de esas cuentas, con el valor mensual de su plan. */
   mrrPeriodo: number
+  /** Cuentas que empezaron a pagar en el período y siguen pagando al final (ver isNewStillPaying). */
+  nuevosVigentes: number
+  /** MRR de esas cuentas: lo nuevo del período, sin el acumulado. */
+  mrrNuevo: number
   /** MRR de las altas, aunque después se hayan ido en el mismo período. */
   mrrAltas: number
   /** MRR de las activaciones. */
@@ -253,9 +264,12 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   const mrrGanado = mrrAltas + mrrActivaciones
   const mrrPerdido = sumMrr(bajasPagasList)
   const pagandoPeriodo = clients.filter((client) => isPayingDuring(client, range))
+  const nuevosVigentes = clients.filter((client) => isNewStillPaying(client, range))
   return {
     pagandoPeriodo: pagandoPeriodo.length,
     mrrPeriodo: sumMrr(pagandoPeriodo),
+    nuevosVigentes: nuevosVigentes.length,
+    mrrNuevo: sumMrr(nuevosVigentes),
     altas: altas.length,
     activaciones: activaciones.length,
     registrosSinPago: registros.length - altas.length,
@@ -276,12 +290,13 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   }
 }
 
-export type KpiKey = 'nuevos' | 'mrr' | 'mrr_periodo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa'
+export type KpiKey = 'nuevos' | 'mrr' | 'mrr_periodo' | 'mrr_nuevo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa'
 
 export const KPI_DETAIL: Record<KpiKey, { title: string; description: string }> = {
   nuevos: { title: 'Clientes nuevos', description: 'Cuentas que empezaron a pagar en el período: altas (creadas en el período) y activaciones (creadas antes).' },
   mrr: { title: 'Clientes que suman MRR', description: 'Suscripciones activas o con pago pendiente, ordenadas por MRR.' },
   mrr_periodo: { title: 'Cuentas que pagaron', description: 'Cuentas que pagaron en algún momento del período, incluidas las que se dieron de baja durante el período.' },
+  mrr_nuevo: { title: 'MRR nuevo del período', description: 'Cuentas que empezaron a pagar en el período (altas y activaciones) y siguen pagando al final del período.' },
   altas: { title: 'Altas del período', description: 'Cuentas creadas en el período que empezaron a pagar en el período (sin cuentas internas de Aurelia y MDK).' },
   activaciones: { title: 'Activaciones del período', description: 'Cuentas creadas antes del período que empezaron a pagar en el período (fecha de pago estimada con su suscripción).' },
   past_due: { title: 'Clientes con pago pendiente', description: 'Suscripción vigente con un cobro sin acreditar.' },
@@ -319,6 +334,7 @@ export function selectKpiClients(key: KpiKey, clients: AureliaClient[], range: D
     case 'nuevos': return newPayingClients(clients, range).map((row) => row.client)
     case 'mrr': return paying()
     case 'mrr_periodo': return clients.filter((client) => isPayingDuring(client, range)).sort((a, b) => planPrice(b) - planPrice(a))
+    case 'mrr_nuevo': return clients.filter((client) => isNewStillPaying(client, range)).sort((a, b) => planPrice(b) - planPrice(a))
     case 'arpa':
     case 'netas': return unique([...altas(), ...activaciones(), ...bajasPagas()])
     case 'altas': return altas()
