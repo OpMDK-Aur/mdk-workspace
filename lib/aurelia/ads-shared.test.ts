@@ -1,26 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { isIsoDate, mergeConversions, metaConversions, totalSpend } from './ads-shared'
+import { isIsoDate, mergeConversions, metaResultConversions, totalSpend, uniqueIds } from './ads-shared'
 
-describe('metaConversions', () => {
-  it('toma el mayor valor de cada grupo en lugar de sumar los alias', () => {
-    const items = metaConversions(
-      [
-        { action_type: 'lead', value: '12' },
-        { action_type: 'offsite_conversion.fb_pixel_lead', value: '10' },
-        { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: '5' },
-        { action_type: 'link_click', value: '300' },
-      ],
-      new Map(),
-    )
-    expect(items).toEqual([
-      { name: 'Leads', platform: 'meta', value: 12 },
-      { name: 'Conversaciones iniciadas', platform: 'meta', value: 5 },
-    ])
+describe('metaResultConversions', () => {
+  it('toma el resultado de la campaña como en la columna Resultados', () => {
+    const items = metaResultConversions([{ indicator: 'conversions:schedule_website', values: [{ value: '4' }] }], new Map())
+    expect(items).toEqual([{ name: 'Programaciones en el sitio web', platform: 'meta', value: 4 }])
+  })
+
+  it('no suma "Varias conversiones" ni resultados que no son conversiones', () => {
+    expect(metaResultConversions([{ indicator: 'mixed' }], new Map())).toEqual([])
+    expect(metaResultConversions([{ indicator: 'video_thruplay_watched_actions', values: [{ value: '2494' }] }], new Map())).toEqual([])
+    expect(metaResultConversions([{ indicator: 'actions:post_engagement', values: [{ value: '2153' }] }], new Map())).toEqual([])
+    expect(metaResultConversions([{ indicator: 'reach' }], new Map())).toEqual([])
+  })
+
+  it('ignora resultados sin valor', () => {
+    expect(metaResultConversions([{ indicator: 'conversions:contact_website' }], new Map())).toEqual([])
   })
 
   it('usa el nombre de las conversiones personalizadas', () => {
-    const items = metaConversions([{ action_type: 'offsite_conversion.custom.123', value: '4' }], new Map([['123', 'Registro trial']]))
-    expect(items).toEqual([{ name: 'Registro trial', platform: 'meta', value: 4 }])
+    const items = metaResultConversions([{ indicator: 'actions:offsite_conversion.custom.123', values: [{ value: '3' }] }], new Map([['123', 'Registro trial']]))
+    expect(items).toEqual([{ name: 'Registro trial', platform: 'meta', value: 3 }])
+  })
+})
+
+describe('uniqueIds', () => {
+  it('cuenta una sola vez la misma cuenta con y sin prefijo', () => {
+    expect(uniqueIds(['act_740681038980097', '740681038980097', ' 123 '], (id) => id.replace(/^act_/, ''))).toEqual(['740681038980097', '123'])
   })
 })
 
