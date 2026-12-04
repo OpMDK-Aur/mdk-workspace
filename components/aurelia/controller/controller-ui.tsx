@@ -7,9 +7,9 @@ export const SEVERITY_CLASS: Record<AlertSeverity, string> = {
   info: 'border-border bg-muted text-muted-foreground',
 }
 
-export const HEALTH_LABEL: Record<ClientHealth, string> = { critical: 'Crítico', warning: 'Atención', ok: 'OK' }
+export const HEALTH_LABEL: Record<ClientHealth, string> = { critical: 'Crítico', warning: 'Atención', setup: 'En configuración', ok: 'OK' }
 
-const HEALTH_DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', ok: 'bg-status-verde' }
+const HEALTH_DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', setup: 'bg-chart-3', ok: 'bg-status-verde' }
 
 export function HealthBadge({ health }: { health: ClientHealth }) {
   return (
