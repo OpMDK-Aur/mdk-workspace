@@ -119,7 +119,6 @@ export function AureliaKpiGrid({ current, previous, snapshot, currency, periodLa
   return (
     <section aria-label="Indicadores" className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6">
       <KpiCard kpi="mrr" emphasis label="MRR actual" value={money(snapshot.mrr)} hint={`${count(snapshot.pagando)} cuentas pagando`} onSelect={() => onSelect('mrr')} />
-      <KpiCard kpi="mrr_periodo" label={`MRR · ${periodLabel}`} value={money(current.mrrPeriodo)} hint={`${count(current.pagandoPeriodo)} cuentas pagaron`} trend={{ delta: current.mrrPeriodo - previous.mrrPeriodo, goodWhenUp: true, format: money }} onSelect={() => onSelect('mrr_periodo')} />
       <KpiCard kpi="mrr_nuevo" label={`MRR nuevo · ${periodLabel}`} value={money(current.mrrNuevo)} hint={`${count(current.nuevosVigentes)} ${current.nuevosVigentes === 1 ? 'cuenta nueva sigue' : 'cuentas nuevas siguen'} pagando`} trend={{ delta: current.mrrNuevo - previous.mrrNuevo, goodWhenUp: true, format: money }} onSelect={() => onSelect('mrr_nuevo')} />
       <KpiCard kpi="altas" label={`Altas · ${periodLabel}`} value={count(current.altas)} hint={vsPrevious} trend={{ delta: current.altas - previous.altas, goodWhenUp: true, format: count }} onSelect={() => onSelect('altas')} />
       <KpiCard kpi="activaciones" label={`Activaciones · ${periodLabel}`} value={count(current.activaciones)} hint="cuentas anteriores que empezaron a pagar" trend={{ delta: current.activaciones - previous.activaciones, goodWhenUp: true, format: count }} onSelect={() => onSelect('activaciones')} />
