@@ -28,11 +28,18 @@ export function PendingTasks({ count }: { count: number | null }) {
 export function NextMeeting({ meeting }: { meeting: DirectoryRow['nextMeeting'] }) {
   return (
     <span
-      title={meeting ? meeting.label : 'Se completa con el calendario cuando esté sincronizado'}
-      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap text-xs', meeting ? 'font-medium text-foreground' : 'text-muted-foreground')}
+      title={meeting ? meeting.label : 'Sin reuniones en tu Google Calendar ni fechas de onboarding por venir'}
+      className={cn('inline-flex min-w-0 max-w-64 items-center gap-1.5 whitespace-nowrap text-xs', meeting ? 'font-medium text-foreground' : 'text-muted-foreground')}
     >
       <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-      {meeting ? `${meeting.label} · ${formatDay(meeting.day, { day: '2-digit', month: 'short' })}` : 'Sin reuniones programadas'}
+      {meeting ? (
+        <>
+          <span className="shrink-0 tabular-nums">{`${formatDay(meeting.day, { day: '2-digit', month: 'short' })}${meeting.time ? ` ${meeting.time}` : ''}`}</span>
+          <span className="truncate text-muted-foreground">{meeting.label}</span>
+        </>
+      ) : (
+        'Sin reuniones programadas'
+      )}
     </span>
   )
 }
