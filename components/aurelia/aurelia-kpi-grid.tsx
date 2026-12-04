@@ -22,7 +22,7 @@ const KPI_INFO: Record<KpiKey, string> = {
   trial: 'Clientes con una prueba vigente. Todavía no pagan, así que no suman MRR.',
   churn: 'Todas las bajas del período divididas por los clientes activos que había al inicio del período.',
   churn_pago: 'Bajas pagas del período divididas por los clientes activos que había al inicio. Es el churn real de clientes que pagaban: no lo inflan las pruebas que se van sin convertir.',
-  arpa: 'Ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, cómo se movió el MRR en el período elegido, en una cuenta que cierra: MRR al inicio, más el MRR de altas, más el MRR de activaciones, menos el perdido (bajas de clientes que pagaban), da el MRR al final. Altas y activaciones forman el MRR ganado, que incluye a quienes pagaron y se fueron dentro del período. Todo se calcula con el valor mensual del plan de cada cuenta y sin cuentas internas.',
+  arpa: 'ARPA (Average Revenue Per Account) es el ingreso promedio por cuenta de hoy: el MRR dividido por las cuentas que pagan. Abajo, cómo se movió el MRR en el período elegido, en una cuenta que cierra: MRR al inicio, más el MRR de altas, más el MRR de activaciones, menos el perdido (bajas de clientes que pagaban), da el MRR al final. Altas y activaciones forman el MRR ganado, que incluye a quienes pagaron y se fueron dentro del período. Todo se calcula con el valor mensual del plan de cada cuenta y sin cuentas internas.',
 }
 
 /** Cuentas nuevas y bajas del período que no movieron MRR porque esas cuentas nunca pagaron. */
@@ -130,7 +130,7 @@ export function AureliaKpiGrid({ current, previous, snapshot, currency, periodLa
       <KpiCard kpi="trial" label="En prueba" value={count(snapshot.enPrueba)} hint="trial vigente, aún sin MRR" onSelect={() => onSelect('trial')} />
       <KpiCard kpi="churn" label={`Churn · ${periodLabel}`} value={percent(current.churnRate)} hint={`sobre ${count(current.activosInicio)} activos al inicio`} trend={current.churnRate !== null && previous.churnRate !== null ? { delta: current.churnRate - previous.churnRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn')} />
       <KpiCard kpi="churn_pago" label={`Churn pago · ${periodLabel}`} value={percent(current.churnPagoRate)} hint={`${count(current.bajasPagas)} bajas pagas sobre ${count(current.activosInicio)} activos`} trend={current.churnPagoRate !== null && previous.churnPagoRate !== null ? { delta: current.churnPagoRate - previous.churnPagoRate, goodWhenUp: false, format: (value) => percent(value) } : undefined} onSelect={() => onSelect('churn_pago')} />
-      <KpiCard kpi="arpa" className="col-span-2 lg:col-span-1" label={`ARPA · MRR ${periodLabel}`} value={snapshot.arpa === null ? '—' : money(snapshot.arpa)} hint={`por cuenta, sobre ${count(snapshot.pagando)} que pagan hoy`} onSelect={() => onSelect('arpa')}>
+      <KpiCard kpi="arpa" className="col-span-2 lg:col-span-1" label={`ARPA · MRR ${periodLabel}`} value={snapshot.arpa === null ? '—' : money(snapshot.arpa)} note="ARPA = Average Revenue Per Account: lo que paga en promedio cada cuenta por mes" hint={`por cuenta, sobre ${count(snapshot.pagando)} que pagan hoy`} onSelect={() => onSelect('arpa')}>
         <MrrMovement current={current} previous={previous} money={money} />
       </KpiCard>
     </section>
