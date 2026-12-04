@@ -1,10 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Video } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, Video } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { formatDay } from '@/lib/aurelia/followup-shared'
+import { normalizeText } from '@/lib/aurelia/transcripts-match'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import type { AureliaClient } from '@/lib/aurelia/metrics'
@@ -88,6 +91,56 @@ function DayMeetingList({ events }: { events: CalendarEvent[] }) {
   )
 }
 
+const MAX_RESULTS = 12
+
+/** Reuniones que coinciden con la búsqueda en todo el rango leído; un clic lleva al mes. */
+function MeetingSearchResults({ events, today, onGoTo }: { events: CalendarEvent[]; today: string; onGoTo: (day: string) => void }) {
+  const upcomingFirst = [...events.filter((event) => event.day >= today), ...events.filter((event) => event.day < today).reverse()]
+  const shown = upcomingFirst.slice(0, MAX_RESULTS)
+  return (
+    <Card className="gap-0 py-0">
+      <CardContent className="flex flex-col gap-2 p-3">
+        <p className="text-xs text-muted-foreground" role="status">
+          {events.length === 0
+            ? 'Ninguna reunión coincide en los últimos 30 días ni en los próximos 60.'
+            : `${events.length === 1 ? '1 reunión coincide' : `${events.length} reuniones coinciden`} en los últimos 30 días y los próximos 60${events.length > MAX_RESULTS ? `; se muestran las ${MAX_RESULTS} más cercanas` : ''}.`}
+        </p>
+        {shown.length > 0 && (
+          <ul className="flex flex-col divide-y">
+            {shown.map((event, index) => (
+              <li key={meetingKey(event, index)} className="flex items-center gap-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => onGoTo(event.day)}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={`Ir a ${dayTitle(event.day)}: ${event.detail ?? 'reunión'}`}
+                >
+                  <span className={cn('w-28 shrink-0 text-xs capitalize tabular-nums', event.day < today ? 'text-muted-foreground' : 'text-foreground')}>
+                    {`${formatDay(event.day, { weekday: 'short', day: '2-digit', month: 'short' })} ${event.time ?? ''}`}
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-sm text-foreground">{event.detail ?? 'Reunión'}</span>
+                    <span className="truncate text-xs text-muted-foreground">{event.clientId ? event.clientName : 'Sin cliente vinculado'}</span>
+                  </span>
+                </button>
+                {event.url && event.day >= today && (
+                  <Button asChild size="sm" variant="outline" className="h-8 shrink-0 gap-1.5">
+                    <a href={event.url} target="_blank" rel="noopener noreferrer">
+                      <Video className="size-4" aria-hidden="true" />
+                      Entrar
+                      <span className="sr-only">{`a ${event.detail ?? 'la reunión'} (se abre en otra pestaña)`}</span>
+                    </a>
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
   const calendar = useAureliaCalendar()
   const today = argentinaDay(new Date().toISOString()) ?? ''
@@ -104,6 +157,14 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
     return [...linked, ...loose].sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? ''))
   }, [clients, meetings, unlinked])
 
+  const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
+  const searchTerm = normalizeText(deferredQuery)
+  const shownEvents = useMemo(
+    () => (searchTerm ? events.filter((event) => normalizeText(`${event.detail ?? ''} ${event.clientName}`).includes(searchTerm)) : events),
+    [events, searchTerm],
+  )
+
   const monthKey = `${cursor.year}-${String(cursor.month + 1).padStart(2, '0')}`
   const weeks = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor])
   const visibleStart = weeks[0][0].day
@@ -111,12 +172,13 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
 
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>()
-    for (const event of events) {
+    for (const event of shownEvents) {
       if (event.day < visibleStart || event.day > visibleEnd) continue
       map.set(event.day, [...(map.get(event.day) ?? []), event])
     }
     return map
-  }, [events, visibleStart, visibleEnd])
+  }, [shownEvents, visibleStart, visibleEnd])
+  const goToDay = (day: string) => setCursor({ year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) - 1 })
 
   const monthDays = [...byDay.keys()].filter((day) => day.startsWith(monthKey)).sort()
   const monthCount = monthDays.reduce((sum, day) => sum + (byDay.get(day)?.length ?? 0), 0)
@@ -141,12 +203,27 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
           </Button>
           {calendar.data?.available && (
             <span className="text-xs tabular-nums text-muted-foreground">
-              {monthCount === 1 ? '1 reunión este mes' : `${monthCount} reuniones este mes`}
+              {`${monthCount === 1 ? '1 reunión' : `${monthCount} reuniones`} ${searchTerm ? 'que coinciden este mes' : 'este mes'}`}
             </span>
           )}
         </div>
-        <CalendarSyncStatus data={calendar.data} loading={calendar.isLoading} validating={calendar.isValidating} onRefresh={() => calendar.mutate()} />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Buscar reunión por nombre"
+              aria-label="Buscar reunión por nombre"
+              className="h-8 pl-8"
+            />
+          </div>
+          <CalendarSyncStatus data={calendar.data} loading={calendar.isLoading} validating={calendar.isValidating} onRefresh={() => calendar.mutate()} />
+        </div>
       </div>
+
+      {searchTerm && <MeetingSearchResults events={shownEvents} today={today} onGoTo={goToDay} />}
 
       <Card className="hidden gap-0 overflow-hidden py-0 md:flex">
         <CardContent className="p-0">
