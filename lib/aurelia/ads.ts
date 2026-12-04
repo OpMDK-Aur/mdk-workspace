@@ -46,22 +46,61 @@ async function metaJson(path: string, params: Record<string, string>) {
   return body
 }
 
+type MetaCampaignRow = { campaign_id: string; spend?: string; actions?: MetaAction[]; conversions?: MetaAction[] }
+
+async function metaPages<T>(path: string, params: Record<string, string>): Promise<T[]> {
+  let body = await metaJson(path, params)
+  const rows: T[] = [...(body.data ?? [])]
+  while (body.paging?.next) {
+    const response = await fetch(body.paging.next, { cache: 'no-store' })
+    body = await response.json().catch(() => null)
+    if (!response.ok || !body || body.error) throw new Error(body?.error?.message ?? `HTTP ${response.status}`)
+    rows.push(...(body.data ?? []))
+  }
+  return rows
+}
+
+/**
+ * Ads Manager oculta por defecto las campañas archivadas y eliminadas, y
+ * Insights ignora el filtro por estado: se consulta el estado de cada campaña.
+ */
+const HIDDEN_CAMPAIGN_STATUSES = new Set(['ARCHIVED', 'DELETED'])
+
+async function visibleCampaignIds(campaignIds: string[]): Promise<Set<string>> {
+  const visible = new Set<string>()
+  for (let index = 0; index < campaignIds.length; index += 50) {
+    const chunk = campaignIds.slice(index, index + 50)
+    const statuses: Record<string, { effective_status?: string }> = await metaJson('', { ids: chunk.join(','), fields: 'effective_status' })
+    for (const id of chunk) {
+      const status = statuses[id]?.effective_status
+      if (status && !HIDDEN_CAMPAIGN_STATUSES.has(status)) visible.add(id)
+    }
+  }
+  return visible
+}
+
 async function metaAccount(rawId: string, since: string, until: string): Promise<AccountResult> {
   const id = `act_${rawId.replace(/^act_/, '')}`
   try {
-    const [account, insights] = await Promise.all([
+    const [account, rows] = await Promise.all([
       metaJson(id, { fields: 'currency' }),
-      metaJson(`${id}/insights`, { level: 'account', fields: 'spend,actions,conversions', time_range: JSON.stringify({ since, until }) }),
+      metaPages<MetaCampaignRow>(`${id}/insights`, { level: 'campaign', fields: 'campaign_id,spend,actions,conversions', time_range: JSON.stringify({ since, until }), limit: '500' }),
     ])
-    const row = insights.data?.[0] ?? {}
+    const visible = await visibleCampaignIds([...new Set(rows.map((row) => row.campaign_id))])
+    const campaigns = rows.filter((row) => visible.has(row.campaign_id))
     // Algunas conversiones (p. ej. programaciones en el sitio) vienen solo en `conversions`.
-    const actions: MetaAction[] = [...(row.actions ?? []), ...(row.conversions ?? [])]
+    const actionsByCampaign = campaigns.map((row) => [...(row.actions ?? []), ...(row.conversions ?? [])])
     const customNames = new Map<string, string>()
-    if (actions.some((action) => customConversionId(action.action_type))) {
+    if (actionsByCampaign.flat().some((action) => customConversionId(action.action_type))) {
       const custom = await metaJson(`${id}/customconversions`, { fields: 'id,name', limit: '200' }).catch(() => null)
       for (const item of custom?.data ?? []) customNames.set(String(item.id), String(item.name))
     }
-    return { spend: parseFloat(row.spend ?? '0') || 0, currency: account.currency ?? null, conversions: metaConversions(actions, customNames), error: null }
+    return {
+      spend: campaigns.reduce((sum, row) => sum + (parseFloat(row.spend ?? '0') || 0), 0),
+      currency: account.currency ?? null,
+      conversions: actionsByCampaign.flatMap((actions) => metaConversions(actions, customNames)),
+      error: null,
+    }
   } catch (error) {
     return failed(`Meta ${id}: ${error instanceof Error ? error.message : 'error desconocido'}`)
   }

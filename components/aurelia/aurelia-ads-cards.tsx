@@ -10,8 +10,8 @@ const PLATFORMS: AdsPlatform[] = ['meta', 'google']
 
 const formatMoney = (amount: number, currency: string | null) =>
   currency
-    ? new Intl.NumberFormat('es-AR', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount)
-    : new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(amount)
+    ? new Intl.NumberFormat('es-AR', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)
+    : new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)
 
 const formatCount = (value: number) => new Intl.NumberFormat('es-AR', { maximumFractionDigits: value < 100 && !Number.isInteger(value) ? 1 : 0 }).format(value)
 
