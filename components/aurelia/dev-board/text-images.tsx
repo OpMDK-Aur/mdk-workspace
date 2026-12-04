@@ -1,32 +1,40 @@
 'use client'
 
 import { Fragment, useRef, useState } from 'react'
-import { ImagePlus, X, ZoomIn } from 'lucide-react'
+import { FileSpreadsheet, FileText, FileVideo, Paperclip, X, ZoomIn } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
-import { sanitizeFileName, uploadTaskFile } from '@/lib/tasks/upload-with-progress'
+import { MAX_ATTACHMENT_BYTES, sanitizeFileName, uploadTaskFile } from '@/lib/tasks/upload-with-progress'
 import { cn } from '@/lib/utils'
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-const IMAGE_MARKER = /!\[([^\]\n]*)\]\((https:\/\/[^\s)]+)\)/g
+// Images are stored as `![nombre](url)` and other files as `[adjunto: nombre](url)`.
+const ATTACHMENT_MARKER = /(?:!\[([^\]\n]*)\]|\[adjunto: ([^\]\n]*)\])\((https:\/\/[^\s)]+)\)/g
 const ALLOWED_PREFIX = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-files/`
 
-// Images are stored inside the text as `![nombre](url)`; only our own storage URLs render, so a
-// pasted marker can't load arbitrary third-party images.
-const isAllowedImageUrl = (url: string) => url.startsWith(ALLOWED_PREFIX)
+// Only our own storage URLs render, so a pasted marker can't load or link arbitrary third-party files.
+const isAllowedUrl = (url: string) => url.startsWith(ALLOWED_PREFIX)
 
-type Segment = { type: 'text'; value: string } | { type: 'image'; alt: string; url: string; raw: string }
+export type AttachmentKind = 'image' | 'video' | 'file'
+export type AttachedImage = { alt: string; url: string; kind: AttachmentKind }
+
+const VIDEO_EXTENSIONS = /\.(mp4|webm|mov|m4v|ogv)$/i
+const SHEET_EXTENSIONS = /\.(csv|xlsx?|ods)$/i
+const kindOfName = (name: string): Exclude<AttachmentKind, 'image'> => (VIDEO_EXTENSIONS.test(name) ? 'video' : 'file')
+
+type Segment = { type: 'text'; value: string } | { type: 'attachment'; attachment: AttachedImage; raw: string }
 
 function splitText(text: string): Segment[] {
   const segments: Segment[] = []
   let last = 0
-  for (const match of text.matchAll(IMAGE_MARKER)) {
-    const [raw, alt, url] = match
-    if (!isAllowedImageUrl(url)) continue
+  for (const match of text.matchAll(ATTACHMENT_MARKER)) {
+    const [raw, imageAlt, fileName, url] = match
+    if (!isAllowedUrl(url)) continue
     if (match.index > last) segments.push({ type: 'text', value: text.slice(last, match.index) })
-    segments.push({ type: 'image', alt: alt || 'Imagen adjunta', url, raw })
+    const attachment: AttachedImage =
+      imageAlt !== undefined ? { alt: imageAlt || 'Imagen adjunta', url, kind: 'image' } : { alt: fileName || 'Archivo adjunto', url, kind: kindOfName(fileName ?? '') }
+    segments.push({ type: 'attachment', attachment, raw })
     last = match.index + raw.length
   }
   if (last < text.length) segments.push({ type: 'text', value: text.slice(last) })
@@ -69,14 +77,46 @@ export function InlineImage({ url, alt, className }: { url: string; alt: string;
   )
 }
 
-/** Text with its attached images rendered in place. */
+function FileChip({ attachment, className }: { attachment: AttachedImage; className?: string }) {
+  const Icon = attachment.kind === 'video' ? FileVideo : SHEET_EXTENSIONS.test(attachment.alt) ? FileSpreadsheet : FileText
+  return (
+    <a
+      href={attachment.url}
+      target="_blank"
+      rel="noreferrer noopener"
+      className={cn('flex max-w-64 items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
+      title={`Abrir ${attachment.alt}`}
+    >
+      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="truncate">{attachment.alt}</span>
+    </a>
+  )
+}
+
+/** Un adjunto ya guardado: imagen ampliable, video con reproductor o archivo para abrir/descargar. */
+function AttachmentView({ attachment }: { attachment: AttachedImage }) {
+  if (attachment.kind === 'image') return <InlineImage url={attachment.url} alt={attachment.alt} />
+  if (attachment.kind === 'video') {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <video src={attachment.url} controls preload="metadata" className="max-h-72 max-w-full rounded-md border bg-muted">
+          <track kind="captions" />
+        </video>
+        <FileChip attachment={attachment} className="w-fit" />
+      </div>
+    )
+  }
+  return <FileChip attachment={attachment} className="w-fit" />
+}
+
+/** Text with its attached files rendered in place. */
 export function TextWithImages({ text, className }: { text: string; className?: string }) {
   return (
     <div className={cn('flex flex-col gap-2 text-sm leading-relaxed', className)}>
       {splitText(text).map((segment, index) => (
         <Fragment key={index}>
-          {segment.type === 'image' ? (
-            <InlineImage url={segment.url} alt={segment.alt} />
+          {segment.type === 'attachment' ? (
+            <AttachmentView attachment={segment.attachment} />
           ) : segment.value.trim() ? (
             <p className="whitespace-pre-wrap break-words text-pretty">{segment.value.replace(/^\n+|\n+$/g, '')}</p>
           ) : null}
@@ -86,37 +126,40 @@ export function TextWithImages({ text, className }: { text: string; className?: 
   )
 }
 
-export type AttachedImage = { alt: string; url: string }
-
-/** Separates a stored text into the editable text and its images, so drafts never show raw URLs. */
+/** Separates a stored text into the editable text and its attachments, so drafts never show raw URLs. */
 export function splitDraft(text: string): { text: string; images: AttachedImage[] } {
   const segments = splitText(text)
   return {
     text: segments.filter((segment) => segment.type === 'text').map((segment) => segment.value).join('').replace(/\n{3,}/g, '\n\n').trim(),
-    images: segments.flatMap((segment) => (segment.type === 'image' ? [{ alt: segment.alt, url: segment.url }] : [])),
+    images: segments.flatMap((segment) => (segment.type === 'attachment' ? [segment.attachment] : [])),
   }
 }
 
 export function joinDraft(text: string, images: AttachedImage[]) {
-  const markers = images.map((image) => `![${image.alt.replace(/[[\]]/g, '')}](${image.url})`).join('\n')
+  const markers = images
+    .map((item) => {
+      const name = item.alt.replace(/[[\]]/g, '')
+      return item.kind === 'image' ? `![${name}](${item.url})` : `[adjunto: ${name}](${item.url})`
+    })
+    .join('\n')
   return [text.trim(), markers].filter(Boolean).join('\n\n')
 }
 
-/** Thumbnails of the images attached to a draft, each removable and zoomable. */
+/** Attachments of a draft (images as thumbnails, other files as chips), each removable. */
 export function AttachedImages({ images, onRemove }: { images: AttachedImage[]; onRemove: (index: number) => void }) {
   if (images.length === 0) return null
   return (
-    <ul className="flex flex-wrap gap-2" aria-label="Imágenes adjuntas">
-      {images.map((image, index) => (
-        <li key={`${image.url}-${index}`} className="relative">
-          <InlineImage url={image.url} alt={image.alt} className="[&_img]:h-20 [&_img]:w-auto" />
+    <ul className="flex flex-wrap items-start gap-2" aria-label="Archivos adjuntos">
+      {images.map((item, index) => (
+        <li key={`${item.url}-${index}`} className="relative">
+          {item.kind === 'image' ? <InlineImage url={item.url} alt={item.alt} className="[&_img]:h-20 [&_img]:w-auto" /> : <FileChip attachment={item} className="pr-6" />}
           <Button
             type="button"
             variant="secondary"
             size="icon"
             className="absolute -right-2 -top-2 size-6 rounded-full border shadow-sm"
             onClick={() => onRemove(index)}
-            aria-label={`Quitar ${image.alt}`}
+            aria-label={`Quitar ${item.alt}`}
           >
             <X className="size-3" aria-hidden="true" />
           </Button>
@@ -126,33 +169,35 @@ export function AttachedImages({ images, onRemove }: { images: AttachedImage[]; 
   )
 }
 
-/** Uploads pasted, dropped or picked images and keeps them next to the draft instead of inside its text. */
+/** Uploads pasted, dropped or picked files and keeps them next to the draft instead of inside its text. */
 export function useImageAttachments({ folder, initial = [] }: { folder: string; initial?: AttachedImage[] }) {
   const [images, setImages] = useState<AttachedImage[]>(initial)
   const [uploading, setUploading] = useState(0)
 
   const upload = async (files: File[]) => {
-    for (const file of files.filter((candidate) => candidate.type.startsWith('image/'))) {
-      if (file.size > MAX_IMAGE_BYTES) {
-        toast.error(`${file.name || 'La imagen'} pesa más de 10 MB.`)
+    for (const file of files) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        toast.error(`${file.name || 'El archivo'} pesa más de 25 MB.`)
         continue
       }
       setUploading((count) => count + 1)
       try {
-        const extension = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'
-        const name = sanitizeFileName(file.name || `captura.${extension}`) || `captura.${extension}`
+        const isImage = file.type.startsWith('image/')
+        const extension = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || (isImage ? 'png' : 'bin')
+        const name = sanitizeFileName(file.name || `${isImage ? 'captura' : 'archivo'}.${extension}`) || `archivo.${extension}`
         const url = await uploadTaskFile(file, `aurelia-dev/${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${name}`, () => {})
-        setImages((current) => [...current, { alt: name, url }])
+        const kind: AttachmentKind = isImage ? 'image' : file.type.startsWith('video/') ? 'video' : kindOfName(name)
+        setImages((current) => [...current, { alt: name, url, kind }])
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'No se pudo subir la imagen.')
+        toast.error(error instanceof Error ? error.message : 'No se pudo subir el archivo.')
       } finally {
         setUploading((count) => count - 1)
       }
     }
   }
 
-  const imageFiles = (items: DataTransferItemList | null | undefined) =>
-    [...(items ?? [])].filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter((file): file is File => file !== null)
+  const filesOf = (items: DataTransferItemList | null | undefined) =>
+    [...(items ?? [])].filter((item) => item.kind === 'file').map((item) => item.getAsFile()).filter((file): file is File => file !== null)
 
   return {
     images,
@@ -162,7 +207,7 @@ export function useImageAttachments({ folder, initial = [] }: { folder: string; 
     upload,
     textareaProps: {
       onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-        const files = imageFiles(event.clipboardData?.items)
+        const files = filesOf(event.clipboardData?.items)
         if (files.length === 0) return
         event.preventDefault()
         void upload(files)
@@ -171,7 +216,7 @@ export function useImageAttachments({ folder, initial = [] }: { folder: string; 
         if ([...event.dataTransfer.items].some((item) => item.kind === 'file')) event.preventDefault()
       },
       onDrop: (event: React.DragEvent<HTMLTextAreaElement>) => {
-        const files = imageFiles(event.dataTransfer?.items)
+        const files = filesOf(event.dataTransfer?.items)
         if (files.length === 0) return
         event.preventDefault()
         void upload(files)
@@ -187,7 +232,6 @@ export function AttachImageButton({ onFiles, uploading, disabled, className }: {
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
         multiple
         hidden
         onChange={(event) => {
@@ -195,9 +239,9 @@ export function AttachImageButton({ onFiles, uploading, disabled, className }: {
           event.target.value = ''
         }}
       />
-      <Button type="button" variant="ghost" size="sm" className={cn('h-7 gap-1.5 text-xs', className)} onClick={() => inputRef.current?.click()} disabled={disabled || uploading}>
-        {uploading ? <Spinner /> : <ImagePlus className="size-3.5" aria-hidden="true" />}
-        {uploading ? 'Subiendo...' : 'Adjuntar imagen'}
+      <Button type="button" variant="ghost" size="sm" className={cn('h-7 gap-1.5 text-xs', className)} onClick={() => inputRef.current?.click()} disabled={disabled || uploading} title="Imágenes, videos, PDF, CSV, Word, Excel… hasta 25 MB">
+        {uploading ? <Spinner /> : <Paperclip className="size-3.5" aria-hidden="true" />}
+        {uploading ? 'Subiendo...' : 'Adjuntar archivo'}
       </Button>
     </>
   )

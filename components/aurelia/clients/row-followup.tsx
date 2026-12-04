@@ -1,0 +1,48 @@
+import { CalendarClock, ListTodo } from 'lucide-react'
+import type { DirectoryRow } from '@/lib/aurelia/client-directory'
+import { formatDay, subscriptionStateLabel } from '@/lib/aurelia/followup-shared'
+import { cn } from '@/lib/utils'
+import { SUBSCRIPTION_TONE } from './subscription-state'
+
+export function SubscriptionBadge({ subscription, className }: { subscription: DirectoryRow['subscription']; className?: string }) {
+  return (
+    <span
+      title={subscription.manual ? 'Estado de suscripción elegido por el equipo' : 'Según Aurelia'}
+      className={cn('inline-flex w-fit items-center rounded-md border px-1.5 py-0.5 text-xs font-medium', SUBSCRIPTION_TONE[subscription.state] || 'bg-background text-foreground', className)}
+    >
+      {subscriptionStateLabel(subscription.state)}
+    </span>
+  )
+}
+
+export function PendingTasks({ count }: { count: number | null }) {
+  if (count === null) return <span className="text-xs text-muted-foreground">Tareas: —</span>
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap text-xs', count > 0 ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+      <ListTodo className="size-3.5 shrink-0" aria-hidden="true" />
+      {count === 0 ? 'Sin tareas pendientes' : count === 1 ? '1 tarea pendiente' : `${count} tareas pendientes`}
+    </span>
+  )
+}
+
+export function NextMeeting({ meeting }: { meeting: DirectoryRow['nextMeeting'] }) {
+  return (
+    <span
+      title={meeting ? meeting.label : 'Se completa con el calendario cuando esté sincronizado'}
+      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap text-xs', meeting ? 'font-medium text-foreground' : 'text-muted-foreground')}
+    >
+      <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+      {meeting ? `${meeting.label} · ${formatDay(meeting.day, { day: '2-digit', month: 'short' })}` : 'Sin reuniones programadas'}
+    </span>
+  )
+}
+
+/** Tareas pendientes y próxima reunión, una debajo de la otra. */
+export function RowFollowup({ row }: { row: DirectoryRow }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <PendingTasks count={row.pendingTasks} />
+      <NextMeeting meeting={row.nextMeeting} />
+    </div>
+  )
+}

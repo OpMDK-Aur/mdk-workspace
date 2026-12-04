@@ -8,8 +8,45 @@ export type OnboardingFollowup = {
   primeraReunion: string | null
   cierreOnboarding: string | null
   encuestas: Survey[]
+  /** Estado elegido a mano; null = se usa el calculado por las alertas. */
+  estadoManual: ManualHealth | null
+  estadoManualAt: string | null
+  /** Estado de la suscripción elegido por el equipo; null = se deriva de Aurelia. */
+  estadoSuscripcion: SubscriptionState | null
+  /** Fecha en que se cancela la suscripción (cuando el cliente la solicitó). */
+  fechaCancelacion: string | null
+  /** VPO (viejo proceso) o NPO (nuevo proceso de onboarding); null = sin definir. */
+  procesoOnboarding: OnboardingProcess | null
   updatedAt: string | null
 }
+
+export const ONBOARDING_PROCESSES = [
+  { id: 'vpo', label: 'VPO', description: 'Viejo proceso de onboarding' },
+  { id: 'npo', label: 'NPO', description: 'Nuevo proceso de onboarding' },
+] as const
+export type OnboardingProcess = (typeof ONBOARDING_PROCESSES)[number]['id']
+export const isOnboardingProcess = (value: unknown): value is OnboardingProcess => value === 'vpo' || value === 'npo'
+export const onboardingProcessInfo = (process: OnboardingProcess) => ONBOARDING_PROCESSES.find((item) => item.id === process) ?? ONBOARDING_PROCESSES[0]
+export const PROCESS_MIGRATION_MESSAGE = 'Para marcar VPO / NPO falta correr scripts/aurelia-proceso-onboarding.sql.'
+
+export const SUBSCRIPTION_STATES = [
+  { id: 'activo', label: 'Activo' },
+  { id: 'trial', label: 'Trial' },
+  { id: 'inactivo', label: 'Inactivo' },
+  { id: 'solicita_cancelacion', label: 'Solicita cancelación' },
+  { id: 'solicita_bajar_plan', label: 'Solicita bajar plan' },
+  { id: 'solicita_subir_plan', label: 'Solicita subir plan' },
+] as const
+export type SubscriptionState = (typeof SUBSCRIPTION_STATES)[number]['id']
+export const isSubscriptionState = (value: unknown): value is SubscriptionState => SUBSCRIPTION_STATES.some((state) => state.id === value)
+export const subscriptionStateLabel = (state: SubscriptionState) => SUBSCRIPTION_STATES.find((item) => item.id === state)?.label ?? state
+/** Estado que corresponde según Aurelia cuando el equipo no eligió uno. */
+export const derivedSubscriptionState = (status: string): SubscriptionState => (status === 'active' || status === 'past_due' ? 'activo' : status === 'trial' ? 'trial' : 'inactivo')
+export const SUBSCRIPTION_MIGRATION_MESSAGE = 'Para cambiar el estado de la suscripción falta correr scripts/aurelia-estado-suscripcion.sql.'
+
+export type ManualHealth = 'critical' | 'warning' | 'ok'
+export const isManualHealth = (value: unknown): value is ManualHealth => value === 'critical' || value === 'warning' || value === 'ok'
+export const HEALTH_MIGRATION_MESSAGE = 'Para cambiar el estado a mano falta correr scripts/aurelia-estado-manual.sql.'
 
 export type OnboardingObservation = {
   id: string
@@ -98,6 +135,11 @@ export const emptyFollowup = (clientId: string, clientName: string | null = null
   primeraReunion: null,
   cierreOnboarding: null,
   encuestas: Array.from({ length: SURVEY_COUNT }, () => ({ fecha: null, nota: null })),
+  estadoManual: null,
+  estadoManualAt: null,
+  estadoSuscripcion: null,
+  fechaCancelacion: null,
+  procesoOnboarding: null,
   updatedAt: null,
 })
 

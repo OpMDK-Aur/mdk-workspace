@@ -6,10 +6,13 @@ import { ListPlus, MessageSquarePlus, Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { STATUS_LABELS, formatDate, formatMoney } from '@/lib/aurelia/metrics'
+import { formatDate, formatMoney } from '@/lib/aurelia/metrics'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { DirectoryRow } from '@/lib/aurelia/client-directory'
-import { HealthBadge } from '../controller/controller-ui'
+import type { ClientHealth } from '@/lib/aurelia/controller-shared'
+import { ClientHealthControl, LatestNps } from './client-health-control'
+import { OnboardingProcessBadge } from './onboarding-process'
+import { RowFollowup, SubscriptionBadge } from './row-followup'
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
 
@@ -21,9 +24,10 @@ export type RowActions = {
   onToggleTimer: (row: DirectoryRow) => void
   onNewTask: ((row: DirectoryRow) => void) | null
   onComment: ((row: DirectoryRow) => void) | null
+  onHealthChange: (row: DirectoryRow, health: ClientHealth | null) => void
 }
 
-function QuickAction({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+export function QuickAction({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -47,6 +51,8 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
             <TableHead>Cliente</TableHead>
             <TableHead>Estado</TableHead>
             <TableHead>Onboarding</TableHead>
+            <TableHead>Último NPS</TableHead>
+            <TableHead>Tareas y reuniones</TableHead>
             <TableHead>Plan</TableHead>
             <TableHead>Alta · Activación · Baja</TableHead>
             <TableHead><span className="sr-only">Acciones rápidas</span></TableHead>
@@ -55,7 +61,7 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
         <TableBody>
           {rows.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">Ningún cliente coincide con los filtros.</TableCell>
+              <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">Ningún cliente coincide con los filtros.</TableCell>
             </TableRow>
           ) : (
             rows.map((row) => {
@@ -66,19 +72,27 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
                   <TableCell>
                     <Link href={clientHref(client.id)} onClick={(event) => event.stopPropagation()} className="flex flex-col rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <span className="font-medium text-foreground">{client.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {client.status === 'active' ? client.email ?? 'Sin email' : STATUS_LABELS[client.status]}
-                      </span>
+                      <span className="truncate text-xs text-muted-foreground">{client.email ?? 'Sin email'}</span>
                     </Link>
+                    <SubscriptionBadge subscription={row.subscription} className="mt-1" />
                   </TableCell>
-                  <TableCell>
+                  <TableCell onClick={(event) => event.stopPropagation()}>
                     <div className="flex items-center gap-3">
-                      {configLoaded ? <HealthBadge health={row.health} /> : <span className="text-xs text-muted-foreground">—</span>}
+                      <ClientHealthControl row={row} configLoaded={configLoaded} onChange={actions.onHealthChange} />
                       <SignalList signals={row.signals} />
                     </div>
                   </TableCell>
                   <TableCell>
-                    <OnboardingProgress onboarding={row.onboarding} stages={stages} />
+                    <div className="flex items-start gap-2">
+                      <OnboardingProcessBadge process={row.process} className="mt-px" />
+                      <OnboardingProgress onboarding={row.onboarding} stages={stages} />
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <LatestNps nps={row.nps} />
+                  </TableCell>
+                  <TableCell>
+                    <RowFollowup row={row} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <span className="flex flex-col">

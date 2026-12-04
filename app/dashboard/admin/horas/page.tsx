@@ -580,7 +580,7 @@ export default function ControlHorasPage() {
             }))}
           values={selectedColaboradores}
           onValuesChange={setSelectedColaboradores}
-          placeholder="Colaboradores"
+          placeholder="Usuarios"
           icon={<Users className="h-4 w-4" />}
         />
 
@@ -665,7 +665,7 @@ export default function ControlHorasPage() {
       {/* Charts and Tables with Tabs */}
       <Tabs defaultValue="hours-control" className="w-full">
         <TabsList className="mb-4">
-          <TabsTrigger value="hours-control">Colaboradores</TabsTrigger>
+          <TabsTrigger value="hours-control">Usuarios</TabsTrigger>
           <TabsTrigger value="clients-by-unit">Clientes</TabsTrigger>
           <TabsTrigger value="time-entries" className="gap-2">
             <List data-icon="inline-start" />
@@ -728,7 +728,7 @@ export default function ControlHorasPage() {
                         />
                       </TableHead>
                       <TableHead>Fecha</TableHead>
-                      <TableHead>Colaborador</TableHead>
+                      <TableHead>Usuario</TableHead>
                       <TableHead>Cliente</TableHead>
                       <TableHead>Tarea</TableHead>
                       <TableHead>Inicio</TableHead>

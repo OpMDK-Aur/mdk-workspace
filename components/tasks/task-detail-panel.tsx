@@ -329,9 +329,9 @@ function MultiAssigneeSelect({
         </PopoverTrigger>
         <PopoverContent className="w-56 p-0" align="start">
           <Command>
-            <CommandInput placeholder="Buscar colaborador..." />
+            <CommandInput placeholder="Buscar usuario..." />
             <CommandList>
-              <CommandEmpty>No hay más colaboradores.</CommandEmpty>
+              <CommandEmpty>No hay más usuarios.</CommandEmpty>
               <CommandGroup>
                 {availableColaboradores.map((c) => (
                   <CommandItem

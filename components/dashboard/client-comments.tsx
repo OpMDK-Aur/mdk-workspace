@@ -1205,7 +1205,7 @@ export function ClientComments({ clientId, currentUser }: ClientCommentsProps) {
                       activeIndex={colabActiveIndex}
                       onSelect={insertColabMention}
                       onHover={setColabActiveIndex}
-                      emptyLabel="No se encontraron colaboradores"
+                      emptyLabel="No se encontraron usuarios"
                       renderItem={(colab) => (
                         <>
                           <Avatar className="h-5 w-5">
@@ -1566,7 +1566,7 @@ export function ClientComments({ clientId, currentUser }: ClientCommentsProps) {
                                 activeIndex={editColabActiveIndex}
                                 onSelect={insertEditColabMention}
                                 onHover={setEditColabActiveIndex}
-                                emptyLabel="No se encontraron colaboradores"
+                                emptyLabel="No se encontraron usuarios"
                                 renderItem={(colab) => (
                                   <>
                                     <Avatar className="h-5 w-5">

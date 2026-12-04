@@ -91,6 +91,8 @@ const aureliaItems: NavItem[] = [
   { id: 'aurelia-clientes', name: 'Clientes', href: '/dashboard/aurelia/clientes', icon: Users },
   { id: 'aurelia-desarrollo', name: 'Tareas dev', href: '/dashboard/aurelia/desarrollo', icon: SquareKanban },
 ]
+/** Quien solo tiene Aurelia SaaS no ve el menú de MDK, así que Entradas de tiempo va en el de Aurelia. */
+const aureliaTimeItem: NavItem = { id: 'aurelia-time', name: 'Entradas de tiempo', href: '/dashboard/time', icon: Clock }
 
 // Main navigation items (no section header)
 const mainItems: NavItem[] = [
@@ -115,7 +117,7 @@ const adminItems: NavItem[] = [
   { id: 'service-map', name: 'Mapa de servicio', href: '/dashboard/admin/mapa-servicio', icon: Map, moduleId: 'mapa_servicio' },
   { id: 'nps', name: 'NPS', href: '/dashboard/admin/nps', icon: Smile, moduleId: 'nps' },
   { id: 'facturacion', name: 'Facturacion', href: '/dashboard/saldos', icon: FileText, moduleId: 'facturacion' },
-  { id: 'colaboradores', name: 'Colaboradores', href: '/dashboard/colaboradores', icon: Users, moduleId: 'colaboradores_accesos' },
+  { id: 'colaboradores', name: 'Usuarios', href: '/dashboard/colaboradores', icon: Users, moduleId: 'colaboradores_accesos' },
 ]
 
 // Integraciones section (formerly Platforms)
@@ -440,6 +442,7 @@ export function Sidebar({
               {unitAccess.aurelia && (
                 <div className="space-y-1 pt-2 border-t border-border" role="group" aria-label="Aurelia">
                   {aureliaItems.map(item => renderNavItem(item, true))}
+                  {!unitAccess.mdk && renderNavItem(aureliaTimeItem, true)}
                 </div>
               )}
 
@@ -647,6 +650,7 @@ export function Sidebar({
                   <div className="space-y-1" role="group" aria-labelledby="sidebar-aurelia-title">
                     <p id="sidebar-aurelia-title" className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Aurelia</p>
                     {aureliaItems.map(item => renderNavItem(item))}
+                    {!unitAccess.mdk && renderNavItem(aureliaTimeItem)}
                   </div>
                 )}
 

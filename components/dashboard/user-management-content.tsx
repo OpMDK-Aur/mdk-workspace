@@ -37,9 +37,9 @@ import { cn } from '@/lib/utils'
 const AVAILABLE_MODULES = [
   { id: 'administracion', label: 'Administración' },
   { id: 'agentes_ia', label: 'Agentes IA' },
-  { id: 'colaboradores', label: 'Colaboradores' },
-  { id: 'colaboradores_accesos', label: 'Colaboradores - Accesos' },
-  { id: 'colaboradores_metricas', label: 'Colaboradores - Métricas' },
+  { id: 'colaboradores', label: 'Usuarios' },
+  { id: 'colaboradores_accesos', label: 'Usuarios - Accesos' },
+  { id: 'colaboradores_metricas', label: 'Usuarios - Métricas' },
   { id: 'consultoria', label: 'Consultoría' },
   { id: 'control_horas', label: 'Control de horas' },
   { id: 'control_saldos', label: 'Control de saldos' },

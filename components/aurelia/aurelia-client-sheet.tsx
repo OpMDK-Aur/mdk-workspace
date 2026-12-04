@@ -54,10 +54,11 @@ function ClientDetail({ client, currency, time }: { client: AureliaClient; curre
   )
 }
 
-export function AureliaClientSubscription({ client, currency }: { client: AureliaClient; currency: string }) {
+export function AureliaClientSubscription({ client, currency, extraFields }: { client: AureliaClient; currency: string; extraFields?: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-6">
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        {extraFields}
         <Field label="Plan" value={client.planName ?? client.planSlug ?? '—'} />
         <Field label="Monto del plan" value={client.planMonthlyPrice ? `${formatMoney(client.planMonthlyPrice, currency)} / mes` : '—'} />
         <Field label="MRR" value={client.mrr ? formatMoney(client.mrr, currency) : '—'} />

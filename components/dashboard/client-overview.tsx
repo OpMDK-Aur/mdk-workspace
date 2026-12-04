@@ -1547,7 +1547,7 @@ export function ClientOverview({ client, profiles, currentProfile, assignment, t
                 <div className="h-8 w-px bg-border hidden sm:block" />
                 <div>
                   <p className="text-lg font-semibold text-foreground">{teamMembers.length}</p>
-                  <p className="text-xs text-muted-foreground">Colaboradores</p>
+                  <p className="text-xs text-muted-foreground">Usuarios</p>
                 </div>
               </div>
               

@@ -4,7 +4,7 @@ import { ListPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
+import { isClosedLost, opportunityStatusLabel, type OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { ControllerAlert } from '@/lib/aurelia/controller-shared'
 import type { DirectoryRow, SignalKey } from '@/lib/aurelia/client-directory'
 import { SEVERITY_CLASS, formatDateTime, windowLabel } from '../controller/controller-ui'
@@ -54,18 +54,33 @@ type Props = {
   configLoaded: boolean
   analysis: MessageAnalysis
   onCreateTask: ((titulo: string, descripcion: string) => void) | null
+  /** Fechas de inicio y cierre del onboarding (se guardan en MDK, no dependen del CRM). */
+  dates?: React.ReactNode
+  /** Selector VPO / NPO junto al título. */
+  process?: React.ReactNode
 }
 
-export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCreateTask }: Props) {
+export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCreateTask, dates, process }: Props) {
   const { config, activity, alerts, onboarding } = row
   const summary = onboardingSummary(onboarding, stages)
+  const status = onboarding.match?.status ?? null
+  const statusLabel = opportunityStatusLabel(status)
+  const lost = isClosedLost(status)
 
   return (
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <CardTitle className="text-base font-medium">Onboarding</CardTitle>
+          <div className="flex items-center gap-3">
+            <CardTitle className="text-base font-medium">Onboarding</CardTitle>
+            {process}
+          </div>
           <div className="flex flex-wrap items-center gap-3">
+            {statusLabel && (
+              <span className={cn('rounded-md border px-2 py-0.5 text-xs font-medium', lost ? 'border-destructive/30 bg-destructive/10 text-destructive' : 'bg-muted text-foreground')}>
+                Oportunidad {statusLabel.toLowerCase()}
+              </span>
+            )}
             {summary && <span className={cn('text-xs', onboarding.stalled ? 'font-medium text-status-amarillo' : 'text-muted-foreground')}>{summary}</span>}
             {onboarding.stalled && onCreateTask && (
               <Button variant="outline" size="sm" onClick={() => onCreateTask(`Destrabar onboarding (${onboarding.match?.stage?.name ?? 'etapa actual'})`, summary ?? '')}>
@@ -75,8 +90,9 @@ export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCr
             )}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           <OnboardingStepper onboarding={onboarding} stages={stages} editable />
+          {dates && <div className="border-t pt-4">{dates}</div>}
         </CardContent>
       </Card>
 

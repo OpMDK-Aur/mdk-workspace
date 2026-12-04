@@ -1,7 +1,8 @@
 import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
-import { STALLED_AFTER_DAYS, daysSince, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
+import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
+import { derivedSubscriptionState, latestSurvey, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
 
 export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
 export type ClientSignal = { key: SignalKey; count: number | null }
@@ -42,7 +43,7 @@ export function onboardingFor(match: OnboardingMatch | null, stages: OnboardingS
   const stageIndex = index >= 0 ? index : null
   const completed = stageIndex !== null && stageIndex === stages.length - 1
   const daysInStage = daysSince(match.stageAt ?? match.updatedAt, now)
-  return { state: completed ? 'completed' : 'in_progress', match, stageIndex, daysInStage, stalled: !completed && (daysInStage ?? 0) >= STALLED_AFTER_DAYS }
+  return { state: completed ? 'completed' : 'in_progress', match, stageIndex, daysInStage, stalled: !completed && !isClosedLost(match.status) && (daysInStage ?? 0) >= STALLED_AFTER_DAYS }
 }
 
 export type DirectoryRow = {
@@ -50,9 +51,54 @@ export type DirectoryRow = {
   config: ClientConfig
   activity: ClientActivity | null
   alerts: ControllerAlert[]
+  /** Estado que se muestra: el manual si el equipo eligió uno, si no el calculado. */
   health: ClientHealth
+  computedHealth: ClientHealth
+  manualHealth: ClientHealth | null
   signals: ClientSignal[]
   onboarding: ClientOnboarding
+  /** Última encuesta con nota (null si nunca respondió). */
+  nps: (Survey & { index: number }) | null
+  /** VPO / NPO; null si todavía no se marcó. */
+  process: OnboardingProcess | null
+  /** Estado de suscripción: el elegido por el equipo o, si no hay, el derivado de Aurelia. */
+  subscription: { state: SubscriptionState; manual: boolean }
+  /** Tareas del cliente que no llegaron a Resolución / Producción; null si no se cargaron. */
+  pendingTasks: number | null
+  /** Próxima reunión programada (hoy o después); null si no hay. */
+  nextMeeting: UpcomingMeeting | null
+}
+
+export type UpcomingMeeting = { day: string; label: string }
+
+/**
+ * Reuniones futuras por cliente. Hoy salen de las fechas del seguimiento
+ * (primera reunión y cierre); cuando se sincronice el calendario, sus eventos
+ * se suman acá y el resto de la app no cambia.
+ */
+export function upcomingMeetings(followups: OnboardingFollowup[], today: string, extra: Array<UpcomingMeeting & { clientId: string }> = []) {
+  const byClient = new Map<string, UpcomingMeeting[]>()
+  const add = (clientId: string, meeting: UpcomingMeeting) => {
+    if (meeting.day < today) return
+    byClient.set(clientId, [...(byClient.get(clientId) ?? []), meeting])
+  }
+  for (const followup of followups) {
+    if (followup.primeraReunion) add(followup.clientId, { day: followup.primeraReunion.slice(0, 10), label: 'Primera reunión' })
+    if (followup.cierreOnboarding) add(followup.clientId, { day: followup.cierreOnboarding.slice(0, 10), label: 'Cierre de onboarding' })
+  }
+  for (const { clientId, ...meeting } of extra) add(clientId, meeting)
+  for (const list of byClient.values()) list.sort((a, b) => a.day.localeCompare(b.day))
+  return byClient
+}
+
+/** Cantidad de tareas abiertas (no en Resolución / Producción) por cliente. */
+export function pendingTasksByClient(tasks: Array<{ clientId: string | null; etapa: string }>) {
+  const counts = new Map<string, number>()
+  for (const task of tasks) {
+    if (!task.clientId || task.etapa === 'produccion') continue
+    counts.set(task.clientId, (counts.get(task.clientId) ?? 0) + 1)
+  }
+  return counts
 }
 
 export function buildDirectoryRows({
@@ -63,6 +109,9 @@ export function buildDirectoryRows({
   activityHours,
   emptyConfig,
   emptyActivity,
+  followupByClient = null,
+  pendingTasks = null,
+  meetingsByClient = null,
   now = Date.now(),
 }: {
   clients: AureliaClient[]
@@ -72,6 +121,9 @@ export function buildDirectoryRows({
   activityHours: number | null
   emptyConfig: () => ClientConfig
   emptyActivity: () => ClientActivity
+  followupByClient?: Map<string, OnboardingFollowup> | null
+  pendingTasks?: Map<string, number> | null
+  meetingsByClient?: Map<string, UpcomingMeeting[]> | null
   now?: number
 }): DirectoryRow[] {
   const visible = clients.filter((client) => !isInternalAccount(client))
@@ -81,14 +133,24 @@ export function buildDirectoryRows({
     const config = configByClient?.[client.id] ?? emptyConfig()
     const activity = activityByClient ? (activityByClient[client.id] ?? emptyActivity()) : null
     const alerts = configByClient ? evaluateClient(config, activity, activityHours, now) : []
+    const followup = followupByClient?.get(client.id)
+    const computedHealth = healthOf(alerts)
+    const manualHealth = followup?.estadoManual ?? null
     return {
       client,
       config,
       activity,
       alerts,
-      health: healthOf(alerts),
+      health: manualHealth ?? computedHealth,
+      computedHealth,
+      manualHealth,
       signals: signalsFor(config, alerts),
       onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
+      nps: latestSurvey(followup),
+      process: followup?.procesoOnboarding ?? null,
+      subscription: { state: followup?.estadoSuscripcion ?? derivedSubscriptionState(client.status), manual: Boolean(followup?.estadoSuscripcion) },
+      pendingTasks: pendingTasks ? pendingTasks.get(client.id) ?? 0 : null,
+      nextMeeting: meetingsByClient?.get(client.id)?.[0] ?? null,
     }
   })
 }
@@ -97,13 +159,13 @@ export type QuickView = 'all' | 'alerts' | 'onboarding' | 'stalled'
 export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryRow) => boolean }[] = [
   { id: 'all', label: 'Todos', test: () => true },
   { id: 'alerts', label: 'Con alertas', test: (row) => row.health !== 'ok' },
-  { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' },
+  { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
   { id: 'stalled', label: 'Onboarding trabado', test: (row) => row.onboarding.stalled },
 ]
 export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)
 
 export type StatusFilter = 'active' | 'churned' | 'all'
-export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none'
+export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none' | 'vpo' | 'npo' | 'no_process'
 
 export type DirectoryFilters = {
   search: string
@@ -163,6 +225,9 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false
   if (filters.onboarding === 'completed' && onboarding.state !== 'completed') return false
   if (filters.onboarding === 'none' && onboarding.state !== 'none') return false
+  if (filters.onboarding === 'vpo' && row.process !== 'vpo') return false
+  if (filters.onboarding === 'npo' && row.process !== 'npo') return false
+  if (filters.onboarding === 'no_process' && row.process !== null) return false
   if (filters.stageId && onboarding.match?.stage?.id !== filters.stageId) return false
 
   const min = toAmount(filters.minAmount)

@@ -1,4 +1,4 @@
-import { AlertTriangle, Info } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { ERROR_STATUSES, type ControllerActivityData, type ControllerConfigData, type SourceStatus } from '@/lib/aurelia/controller-shared'
 import { formatDateTime, windowLabel } from './controller-ui'
 
@@ -12,42 +12,55 @@ const SOURCE_LABELS: Record<string, string> = {
   opportunities: 'Oportunidades automáticas (opportunities)',
 }
 
-export function ControllerSourcesNotice({ config, activity, analyzing }: { config: ControllerConfigData; activity: ControllerActivityData | null; analyzing: boolean }) {
-  const sources: [string, SourceStatus][] = [...Object.entries(config.sources), ...(activity?.available ? Object.entries(activity.sources) : [])]
-  const errors = sources.filter(([, status]) => !status.ok)
-  const truncated = sources.filter(([, status]) => status.truncated)
+type SourcesProps = { config: ControllerConfigData; activity: ControllerActivityData | null }
 
+const allSources = ({ config, activity }: SourcesProps): [string, SourceStatus][] => [
+  ...Object.entries(config.sources),
+  ...(activity?.available ? Object.entries(activity.sources) : []),
+]
+
+/** Fuentes que llegaron incompletas por el límite de lectura. */
+export const truncatedSources = (props: SourcesProps) => allSources(props).filter(([, status]) => status.truncated)
+
+/** Errores de lectura: siempre visibles porque las señales de la tabla quedan incompletas. */
+export function ControllerSourceErrors(props: SourcesProps) {
+  const errors = allSources(props).filter(([, status]) => !status.ok)
+  const { activity } = props
+  if (errors.length === 0 && !(activity && !activity.available)) return null
   return (
-    <div className="flex flex-col gap-2">
-      {errors.length > 0 || (activity && !activity.available) ? (
-        <div role="alert" className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <ul className="flex flex-col gap-1">
-            {activity && !activity.available ? <li>{activity.message}</li> : null}
-            {errors.map(([key, status]) => (
-              <li key={key}>
-                <span className="font-medium">{SOURCE_LABELS[key] ?? key}:</span> {status.error}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+    <div role="alert" className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <ul className="flex flex-col gap-1">
+        {activity && !activity.available ? <li>{activity.message}</li> : null}
+        {errors.map(([key, status]) => (
+          <li key={key}>
+            <span className="font-medium">{SOURCE_LABELS[key] ?? key}:</span> {status.error}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
-      <p className="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span className="text-pretty">
-          {analyzing
-            ? 'Recorriendo los mensajes de la ventana en lotes de 1.000, de a uno por vez.'
-            : activity?.available
-              ? `Mensajes analizados: ${activity.scannedMessages.toLocaleString('es-AR')} de las últimas ${windowLabel(activity.hours)} (${formatDateTime(activity.generatedAt)}).`
-              : 'La configuración de agentes y WhatsApp ya está cargada. Las alertas de errores de envío, WhatsApp Web y uso se calculan al analizar los mensajes.'}
-          {truncated.length > 0
-            ? ` Se alcanzó el límite de lectura en: ${truncated.map(([key]) => SOURCE_LABELS[key] ?? key).join(', ')}${activity?.available && activity.coveredFrom && activity.sources.messages.truncated ? `; los mensajes cubren desde ${formatDateTime(activity.coveredFrom)}` : ''}.`
-            : ''}
-        </span>
+/** Detalle de qué se leyó y con qué alcance; se muestra a pedido. */
+export function ControllerSourcesDetails({ config, activity, analyzing }: SourcesProps & { analyzing: boolean }) {
+  const truncated = truncatedSources({ config, activity })
+  return (
+    <div className="flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
+      <p className="text-pretty">
+        {analyzing
+          ? 'Recorriendo los mensajes de la ventana en lotes de 1.000, de a uno por vez.'
+          : activity?.available
+            ? `Mensajes analizados: ${activity.scannedMessages.toLocaleString('es-AR')} de las últimas ${windowLabel(activity.hours)} (${formatDateTime(activity.generatedAt)}).`
+            : 'La configuración de agentes y WhatsApp ya está cargada. Los errores de envío, WhatsApp Web y el uso se calculan al tocar "Analizar mensajes".'}
       </p>
+      {truncated.length > 0 && (
+        <p className="text-pretty text-status-amarillo">
+          {`Se alcanzó el límite de lectura en: ${truncated.map(([key]) => SOURCE_LABELS[key] ?? key).join(', ')}${activity?.available && activity.coveredFrom && activity.sources.messages.truncated ? `; los mensajes cubren desde ${formatDateTime(activity.coveredFrom)}` : ''}.`}
+        </p>
+      )}
       {activity?.available && Object.keys(activity.statusCounts).length > 0 ? (
-        <p className="pl-6 text-xs text-muted-foreground">
+        <p className="text-pretty">
           Estados de mensajes vistos:{' '}
           {Object.entries(activity.statusCounts)
             .sort((a, b) => b[1] - a[1])
