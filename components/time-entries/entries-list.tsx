@@ -502,7 +502,7 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="h-8 gap-2 min-w-[180px] justify-between">
                   <Users className="h-4 w-4" />
-                  <span>{selectedColaboradores.length === 0 ? 'Todos los colaboradores' : `${selectedColaboradores.length} seleccionado${selectedColaboradores.length > 1 ? 's' : ''}`}</span>
+                  <span>{selectedColaboradores.length === 0 ? 'Todos los usuarios' : `${selectedColaboradores.length} seleccionado${selectedColaboradores.length > 1 ? 's' : ''}`}</span>
                   <ChevronDown className="h-3 w-3 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -829,7 +829,7 @@ function EntryRow({
               onOpenChange={(open) => !open && setEditingField(null)}
             >
               <SelectTrigger className="h-7 text-xs w-[120px]">
-                <SelectValue placeholder="Colaborador" />
+                <SelectValue placeholder="Usuario" />
               </SelectTrigger>
               <SelectContent>
                 {colaboradores.map((c) => (

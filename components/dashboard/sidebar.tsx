@@ -115,7 +115,7 @@ const adminItems: NavItem[] = [
   { id: 'service-map', name: 'Mapa de servicio', href: '/dashboard/admin/mapa-servicio', icon: Map, moduleId: 'mapa_servicio' },
   { id: 'nps', name: 'NPS', href: '/dashboard/admin/nps', icon: Smile, moduleId: 'nps' },
   { id: 'facturacion', name: 'Facturacion', href: '/dashboard/saldos', icon: FileText, moduleId: 'facturacion' },
-  { id: 'colaboradores', name: 'Colaboradores', href: '/dashboard/colaboradores', icon: Users, moduleId: 'colaboradores_accesos' },
+  { id: 'colaboradores', name: 'Usuarios', href: '/dashboard/colaboradores', icon: Users, moduleId: 'colaboradores_accesos' },
 ]
 
 // Integraciones section (formerly Platforms)

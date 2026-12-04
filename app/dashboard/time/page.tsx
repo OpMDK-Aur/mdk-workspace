@@ -56,7 +56,7 @@ export default function TimePage() {
         <h1 className="text-2xl font-semibold text-foreground">Time Entries</h1>
         <p className="text-muted-foreground mt-1">
           {isAdmin 
-            ? 'Administra las marcaciones de tiempo de todos los colaboradores'
+            ? 'Administra las marcaciones de tiempo de todos los usuarios'
             : 'View and manage your tracked time'}
         </p>
       </div>
