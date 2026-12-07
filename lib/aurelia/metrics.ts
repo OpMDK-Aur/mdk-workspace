@@ -120,6 +120,22 @@ export function resolvePeriod(key: PeriodKey, now = new Date(), custom?: { from:
   }
 }
 
+/**
+ * Como `resolvePeriod`, pero "Hoy", "Este mes" y "Año en curso" llegan hasta el final del día, mes o año
+ * en lugar de hasta ahora: sirve para fechas futuras ya agendadas, como una cancelación pedida para fin de mes.
+ */
+export function resolveCalendarPeriod(key: PeriodKey, now = new Date(), custom?: { from: string; to: string }): DateRange {
+  const range = resolvePeriod(key, now, custom)
+  const today = argentinaParts(now)
+  const justBefore = (date: Date) => new Date(date.getTime() - 1)
+  switch (key) {
+    case 'today': return { start: range.start, end: justBefore(argentinaDate(today.year, today.month, today.day + 1)) }
+    case 'this_month': return { start: range.start, end: justBefore(argentinaDate(today.year, today.month + 1, 1)) }
+    case 'this_year': return { start: range.start, end: justBefore(argentinaDate(today.year + 1, 0, 1)) }
+    default: return range
+  }
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**

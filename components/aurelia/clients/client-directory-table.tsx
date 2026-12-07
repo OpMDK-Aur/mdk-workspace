@@ -8,7 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDate, formatMoney } from '@/lib/aurelia/metrics'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
-import type { DirectoryRow } from '@/lib/aurelia/client-directory'
+import type { DirectoryRow, SortState } from '@/lib/aurelia/client-directory'
+import { SortableHead } from './directory-sort'
 import type { ClientHealth } from '@/lib/aurelia/controller-shared'
 import { ClientHealthControl, LatestNps } from './client-health-control'
 import { OnboardingProcessBadge } from './onboarding-process'
@@ -40,7 +41,9 @@ export function QuickAction({ label, onClick, disabled, children }: { label: str
   )
 }
 
-export function ClientDirectoryTable({ rows, stages, currency, actions, configLoaded }: { rows: DirectoryRow[]; stages: OnboardingStage[]; currency: string; actions: RowActions; configLoaded: boolean }) {
+type TableProps = { rows: DirectoryRow[]; stages: OnboardingStage[]; currency: string; actions: RowActions; configLoaded: boolean; sort: SortState; onSort: (sort: SortState) => void }
+
+export function ClientDirectoryTable({ rows, stages, currency, actions, configLoaded, sort, onSort }: TableProps) {
   const router = useRouter()
 
   return (
@@ -48,10 +51,10 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Cliente</TableHead>
-            <TableHead>Estado</TableHead>
-            <TableHead>Onboarding</TableHead>
-            <TableHead>Último NPS</TableHead>
+            <SortableHead label="Cliente" sortKey="name" sort={sort} onSort={onSort} />
+            <SortableHead label="Estado" sortKey="health" sort={sort} onSort={onSort} />
+            <SortableHead label="Onboarding" sortKey="process" sort={sort} onSort={onSort} />
+            <SortableHead label="Último NPS" sortKey="nps" sort={sort} onSort={onSort} />
             <TableHead>Tareas y reuniones</TableHead>
             <TableHead>Plan</TableHead>
             <TableHead>Alta · Activación · Baja</TableHead>
