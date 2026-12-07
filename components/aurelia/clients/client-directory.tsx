@@ -21,7 +21,8 @@ import { meetingTime } from '@/lib/aurelia/calendar-meetings'
 import { useAureliaCalendar } from '../use-aurelia-calendar'
 import { useMinuteNow } from '../use-minute-now'
 import { CalendarSyncStatus } from './calendar-sync-status'
-import { DEFAULT_FILTERS, QUICK_VIEWS, buildDirectoryRows, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView } from '@/lib/aurelia/client-directory'
+import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, buildDirectoryRows, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
+import { SortSelect } from './directory-sort'
 import { ControllerSourceErrors } from '../controller/controller-sources-notice'
 import { ClientDirectoryFilters } from './client-directory-filters'
 import { ClientDirectoryTable } from './client-directory-table'
@@ -43,6 +44,7 @@ type Props = {
 export function ClientDirectory({ dataset, onboarding, config, loading, initialView, actions }: Props) {
   const [view, setView] = useState<QuickView>(initialView)
   const [filters, setFilters] = useState<DirectoryFilters>(DEFAULT_FILTERS)
+  const [sort, setSort] = useState<SortState>(DEFAULT_SORT)
   const [moreOpen, setMoreOpen] = useState(false)
   const deferredFilters = useDeferredValue(filters)
   const [layout, setLayout] = useState<'list' | 'grid'>('list')
@@ -120,7 +122,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
 
   const filtered = useMemo(() => rows.filter((row) => matchesFilters(row, deferredFilters)), [rows, deferredFilters])
   const counts = useMemo(() => Object.fromEntries(QUICK_VIEWS.map((item) => [item.id, filtered.filter(item.test).length])) as Record<QuickView, number>, [filtered])
-  const visible = useMemo(() => sortRows(filtered.filter(QUICK_VIEWS.find((item) => item.id === view)?.test ?? (() => true))), [filtered, view])
+  const visible = useMemo(() => sortRows(filtered.filter(QUICK_VIEWS.find((item) => item.id === view)?.test ?? (() => true)), sort), [filtered, view, sort])
 
   const rowActions: RowActions = {
     runningClientId: actions.running?.clientId ?? null,
@@ -175,11 +177,12 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
       )}
       {!onboarding.available && !loading?.onboarding && <p className="text-xs text-muted-foreground">Onboarding no disponible: {onboarding.message}</p>}
 
-      <div className="-mb-2 flex items-center justify-between gap-3">
+      <div className="-mb-2 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground" aria-live="polite">
           <span className="font-medium tabular-nums text-foreground">{visible.length}</span> de {rows.length} clientes
         </p>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <SortSelect sort={sort} onChange={setSort} />
           <CalendarSyncStatus data={calendar.data} loading={calendar.isLoading} validating={calendar.isValidating} onRefresh={() => calendar.mutate()} />
           <DirectoryHelp config={configReady} activity={analysis.activity} analyzing={analysis.analyzing} />
           <ToggleGroup
@@ -201,7 +204,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
       </div>
 
       {layout === 'list' ? (
-        <ClientDirectoryTable rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} />
+        <ClientDirectoryTable rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} sort={sort} onSort={setSort} />
       ) : (
         <ClientDirectoryGrid rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} />
       )}

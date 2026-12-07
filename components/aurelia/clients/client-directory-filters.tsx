@@ -9,9 +9,15 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { formatDate } from '@/lib/aurelia/metrics'
-import { SUBSCRIPTION_STATES } from '@/lib/aurelia/followup-shared'
+import { ONBOARDING_PROCESSES, SUBSCRIPTION_STATES } from '@/lib/aurelia/followup-shared'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
-import { ADVANCED_FILTER_KEYS, DEFAULT_FILTERS, type AdvancedFilterKey, type DirectoryFilters, type OnboardingFilter, type StatusFilter } from '@/lib/aurelia/client-directory'
+import type { ClientHealth } from '@/lib/aurelia/controller-shared'
+import { ADVANCED_FILTER_KEYS, DEFAULT_FILTERS, type AdvancedFilterKey, type DirectoryFilters, type NpsFilter, type OnboardingFilter, type ProcessFilter, type StatusFilter } from '@/lib/aurelia/client-directory'
+import { cn } from '@/lib/utils'
+import { HEALTH_LABEL } from '../controller/controller-ui'
+
+const HEALTH_OPTIONS: ClientHealth[] = ['critical', 'warning', 'setup', 'ok']
+const HEALTH_DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', setup: 'bg-chart-3', ok: 'bg-status-verde' }
 
 const ANY_STAGE = '__any__'
 
@@ -89,6 +95,22 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
           </SelectContent>
         </Select>
 
+        <Select value={filters.health} onValueChange={(value) => set('health', value as DirectoryFilters['health'])}>
+          <SelectTrigger className="h-9 w-48" aria-label="Estado del cliente">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Estado: todos</SelectItem>
+            <SelectSeparator />
+            {HEALTH_OPTIONS.map((health) => (
+              <SelectItem key={health} value={health}>
+                <span className={cn('size-2 rounded-full', HEALTH_DOT[health])} aria-hidden="true" />
+                {HEALTH_LABEL[health]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <Select
           value={filters.subscription}
           onValueChange={(value) => {
@@ -120,10 +142,34 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
             <SelectSeparator />
             <SelectItem value="completed">Onboarding completado</SelectItem>
             <SelectItem value="none">Sin oportunidad de onboarding</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={filters.process} onValueChange={(value) => set('process', value as ProcessFilter)}>
+          <SelectTrigger className="h-9 w-40" aria-label="Proceso de onboarding (VPO / NPO)">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">VPO / NPO: todos</SelectItem>
             <SelectSeparator />
-            <SelectItem value="vpo">VPO · viejo proceso</SelectItem>
-            <SelectItem value="npo">NPO · nuevo proceso</SelectItem>
-            <SelectItem value="no_process">Sin VPO / NPO</SelectItem>
+            {ONBOARDING_PROCESSES.map((item) => (
+              <SelectItem key={item.id} value={item.id}>{`${item.label} · ${item.description.replace(' de onboarding', '').toLowerCase()}`}</SelectItem>
+            ))}
+            <SelectItem value="none">Sin VPO / NPO</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={filters.nps} onValueChange={(value) => set('nps', value as NpsFilter)}>
+          <SelectTrigger className="h-9 w-44" aria-label="Último NPS">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">NPS: todos</SelectItem>
+            <SelectSeparator />
+            <SelectItem value="promotor">Promotores (5)</SelectItem>
+            <SelectItem value="pasivo">Pasivos (4)</SelectItem>
+            <SelectItem value="detractor">Detractores (1 a 3)</SelectItem>
+            <SelectItem value="none">Sin NPS</SelectItem>
           </SelectContent>
         </Select>
 

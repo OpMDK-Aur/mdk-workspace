@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AureliaClient } from './metrics'
 import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
-import { DEFAULT_FILTERS, buildDirectoryRows, matchesFilters, onboardingFor, signalsFor, type DirectoryRow } from './client-directory'
+import { DEFAULT_FILTERS, buildDirectoryRows, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
 import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime()
@@ -96,6 +96,39 @@ describe('matchesFilters', () => {
     expect(matchesFilters(configuring, { ...filters, subscription: 'en_configuracion' })).toBe(true)
     expect(matchesFilters(configuring, { ...filters, subscription: 'activo' })).toBe(false)
     expect(matchesFilters(configuring, { ...filters, subscription: 'all' })).toBe(true)
+  })
+
+  it('filtra por estado del cliente, VPO / NPO y categoría de NPS', () => {
+    const base = row()
+    const promoter: DirectoryRow = { ...base, health: 'critical', process: 'npo', nps: { fecha: null, nota: 5, index: 0 } }
+    const unmarked: DirectoryRow = { ...base, process: null, nps: null }
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, health: 'critical' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, health: 'ok' })).toBe(false)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, process: 'npo' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, process: 'vpo' })).toBe(false)
+    expect(matchesFilters(unmarked, { ...DEFAULT_FILTERS, process: 'none' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, nps: 'promotor' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, nps: 'detractor' })).toBe(false)
+    expect(matchesFilters(unmarked, { ...DEFAULT_FILTERS, nps: 'none' })).toBe(true)
+  })
+})
+
+describe('sortRows', () => {
+  const named = (name: string, extra: Partial<DirectoryRow>): DirectoryRow => ({ ...row({ name }), process: null, nps: null, subscription: { state: 'activo', manual: false }, ...extra })
+  const names = (rows: DirectoryRow[]) => rows.map((item) => item.client.name)
+
+  it('ordena por NPS en ambos sentidos y deja a los que no tienen al final', () => {
+    const rows = [named('B', { nps: { fecha: null, nota: 3, index: 0 } }), named('A', {}), named('C', { nps: { fecha: null, nota: 5, index: 0 } })]
+    expect(names(sortRows(rows, { key: 'nps', dir: 'asc' }))).toEqual(['B', 'C', 'A'])
+    expect(names(sortRows(rows, { key: 'nps', dir: 'desc' }))).toEqual(['C', 'B', 'A'])
+  })
+
+  it('ordena por estado de suscripción, VPO / NPO, estado y nombre', () => {
+    const rows = [named('Zeta', { subscription: { state: 'solicita_cancelacion', manual: true }, process: 'npo', health: 'ok' }), named('Alfa', { process: 'vpo', health: 'critical' }), named('Beta', { subscription: { state: 'trial', manual: false } })]
+    expect(names(sortRows(rows, { key: 'subscription', dir: 'asc' }))).toEqual(['Alfa', 'Beta', 'Zeta'])
+    expect(names(sortRows(rows, { key: 'process', dir: 'asc' }))).toEqual(['Alfa', 'Zeta', 'Beta'])
+    expect(names(sortRows(rows, { key: 'health', dir: 'asc' }))).toEqual(['Alfa', 'Beta', 'Zeta'])
+    expect(names(sortRows(rows, { key: 'name', dir: 'desc' }))).toEqual(['Zeta', 'Beta', 'Alfa'])
   })
 
   it('busca por nombre sin importar mayúsculas ni acentos', () => {

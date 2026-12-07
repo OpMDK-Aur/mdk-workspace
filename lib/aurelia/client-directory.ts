@@ -2,7 +2,7 @@ import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
 import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
-import { derivedSubscriptionState, latestSurvey, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
+import { SUBSCRIPTION_STATES, derivedSubscriptionState, latestSurvey, npsCategory, type NpsCategory, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
 
 export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
 export type ClientSignal = { key: SignalKey; count: number | null }
@@ -180,12 +180,18 @@ export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.s
 
 export type StatusFilter = 'active' | 'churned' | 'all'
 export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none' | 'vpo' | 'npo' | 'no_process'
+export type ProcessFilter = 'all' | OnboardingProcess | 'none'
+export type NpsFilter = 'all' | NpsCategory | 'none'
 
 export type DirectoryFilters = {
   search: string
   status: StatusFilter
   /** Estado de la suscripción elegido por el equipo (o derivado de Aurelia). */
   subscription: SubscriptionState | 'all'
+  /** Estado del cliente (el fijado a mano o el calculado por las alertas). */
+  health: ClientHealth | 'all'
+  process: ProcessFilter
+  nps: NpsFilter
   onboarding: OnboardingFilter
   excludeTrial: boolean
   minAmount: string
@@ -203,6 +209,9 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
   search: '',
   status: 'active',
   subscription: 'all',
+  health: 'all',
+  process: 'all',
+  nps: 'all',
   onboarding: 'all',
   excludeTrial: true,
   minAmount: '',
@@ -238,6 +247,12 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.status === 'churned' && client.status !== 'churned') return false
   if (filters.excludeTrial && client.status === 'trial') return false
   if (filters.subscription !== 'all' && row.subscription.state !== filters.subscription) return false
+  if (filters.health !== 'all' && row.health !== filters.health) return false
+  if (filters.process !== 'all' && row.process !== (filters.process === 'none' ? null : filters.process)) return false
+  if (filters.nps !== 'all') {
+    const category = row.nps?.nota == null ? 'none' : npsCategory(row.nps.nota)
+    if (category !== filters.nps) return false
+  }
 
   if (filters.onboarding === 'in' && onboarding.state !== 'in_progress') return false
   if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false
@@ -266,8 +281,46 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
 
 const HEALTH_RANK: Record<ClientHealth, number> = { critical: 0, warning: 1, setup: 2, ok: 3 }
 
-export function sortRows(rows: DirectoryRow[]) {
-  return [...rows].sort(
-    (a, b) => HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || b.signals.length - a.signals.length || a.client.name.localeCompare(b.client.name, 'es'),
-  )
+export const SORT_KEYS = [
+  { id: 'default', label: 'Prioridad (estado y alertas)' },
+  { id: 'name', label: 'Cliente' },
+  { id: 'health', label: 'Estado del cliente' },
+  { id: 'subscription', label: 'Estado de suscripción' },
+  { id: 'process', label: 'VPO / NPO' },
+  { id: 'nps', label: 'Último NPS' },
+] as const
+export type SortKey = (typeof SORT_KEYS)[number]['id']
+export type SortState = { key: SortKey; dir: 'asc' | 'desc' }
+export const DEFAULT_SORT: SortState = { key: 'default', dir: 'asc' }
+
+const SUBSCRIPTION_RANK = new Map(SUBSCRIPTION_STATES.map((state, index) => [state.id, index]))
+const PROCESS_RANK: Record<OnboardingProcess, number> = { vpo: 0, npo: 1 }
+
+/** Valor de orden de cada columna; null = sin dato, va siempre al final. */
+function sortValue(row: DirectoryRow, key: Exclude<SortKey, 'default' | 'name'>): number | null {
+  switch (key) {
+    case 'health':
+      return HEALTH_RANK[row.health]
+    case 'subscription':
+      return SUBSCRIPTION_RANK.get(row.subscription.state) ?? null
+    case 'process':
+      return row.process ? PROCESS_RANK[row.process] : null
+    case 'nps':
+      return row.nps?.nota ?? null
+  }
+}
+
+const byName = (a: DirectoryRow, b: DirectoryRow) => a.client.name.localeCompare(b.client.name, 'es')
+const byPriority = (a: DirectoryRow, b: DirectoryRow) => HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || b.signals.length - a.signals.length || byName(a, b)
+
+export function sortRows(rows: DirectoryRow[], sort: SortState = DEFAULT_SORT) {
+  const sign = sort.dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    if (sort.key === 'default') return byPriority(a, b)
+    if (sort.key === 'name') return sign * byName(a, b)
+    const left = sortValue(a, sort.key)
+    const right = sortValue(b, sort.key)
+    if (left === null || right === null) return left === right ? byName(a, b) : left === null ? 1 : -1
+    return sign * (left - right) || byName(a, b)
+  })
 }
