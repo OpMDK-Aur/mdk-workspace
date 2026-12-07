@@ -12,7 +12,7 @@ import { formatDate } from '@/lib/aurelia/metrics'
 import { ONBOARDING_PROCESSES, ONBOARDING_STATUSES, SUBSCRIPTION_STATES, onboardingStatusLabel, subscriptionStateLabel } from '@/lib/aurelia/followup-shared'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { ClientHealth } from '@/lib/aurelia/controller-shared'
-import { StageMultiSelect, stagesSummary } from './stage-multi-select'
+import { MultiSelect, StageMultiSelect, stagesSummary } from './stage-multi-select'
 import {
   ADVANCED_FILTER_KEYS,
   DEFAULT_FILTERS,
@@ -28,6 +28,7 @@ import {
 import { cn } from '@/lib/utils'
 import { HEALTH_LABEL } from '../controller/controller-ui'
 
+const SUBSCRIPTION_OPTIONS = SUBSCRIPTION_STATES.map((state) => ({ id: state.id, label: state.label }))
 const HEALTH_OPTIONS: ClientHealth[] = ['critical', 'warning', 'setup', 'ok']
 const HEALTH_DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', setup: 'bg-chart-3', ok: 'bg-status-verde' }
 
@@ -61,8 +62,8 @@ function appliedLabel(key: AdvancedFilterKey, filters: DirectoryFilters, stages:
   switch (key) {
     case 'health':
       return `Estado: ${filters.health === 'all' ? 'todos' : HEALTH_LABEL[filters.health]}`
-    case 'subscription':
-      return `Suscripción: ${filters.subscription === 'all' ? 'todas' : subscriptionStateLabel(filters.subscription)}`
+    case 'subscriptions':
+      return `Suscripción: ${filters.subscriptions.length > 2 ? `${filters.subscriptions.length} estados` : filters.subscriptions.map(subscriptionStateLabel).join(' o ')}`
     case 'nps':
       return `NPS: ${NPS_OPTIONS.find((option) => option.value === filters.nps)?.label ?? 'todos'}`
     case 'onboardingStatus':
@@ -133,10 +134,9 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
   const applied = ADVANCED_FILTER_KEYS.filter((key) => isFilterApplied(filters, key))
   const clearAdvanced = () => onChange({ ...filters, ...Object.fromEntries(ADVANCED_FILTER_KEYS.map((key) => [key, DEFAULT_FILTERS[key]])) })
 
-  const changeSubscription = (value: string) => {
-    const subscription = value as DirectoryFilters['subscription']
-    // Un estado puntual se busca entre todos: si no, "Inactivo" o "Trial" quedarían ocultos por los otros filtros.
-    onChange(subscription === 'all' ? { ...filters, subscription } : { ...filters, subscription, status: 'all', excludeTrial: false })
+  const changeSubscriptions = (subscriptions: DirectoryFilters['subscriptions']) => {
+    // Los estados elegidos se buscan entre todos: si no, "Inactivo" o "Trial" quedarían ocultos por los otros filtros.
+    onChange(subscriptions.length === 0 ? { ...filters, subscriptions } : { ...filters, subscriptions, status: 'all', excludeTrial: false })
   }
 
   return (
@@ -214,18 +214,7 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
               </Select>
             </Field>
             <Field label="Estado de suscripción" htmlFor={`${id}-subscription`}>
-              <Select value={filters.subscription} onValueChange={changeSubscription}>
-                <SelectTrigger id={`${id}-subscription`} className="h-9 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas</SelectItem>
-                  <SelectSeparator />
-                  {SUBSCRIPTION_STATES.map((state) => (
-                    <SelectItem key={state.id} value={state.id}>{state.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <MultiSelect id={`${id}-subscription`} options={SUBSCRIPTION_OPTIONS} selected={filters.subscriptions} onChange={changeSubscriptions} all="Todas" plural="estados" label="Estado de suscripción" />
             </Field>
             <Field label="Último NPS" htmlFor={`${id}-nps`}>
               <Select value={filters.nps} onValueChange={(value) => set('nps', value as NpsFilter)}>

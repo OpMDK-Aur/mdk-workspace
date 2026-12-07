@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AureliaClient } from './metrics'
 import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
-import { DEFAULT_FILTERS, buildDirectoryRows, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
+import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
 import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime()
@@ -39,6 +39,7 @@ const match = (stageId: string, stageAt: string): OnboardingMatch => ({
   stageAt,
   createdAt: null,
   updatedAt: null,
+  status: null,
   contact: { id: null, name: null, email: null, phone: null },
   stage: STAGES.find((stage) => stage.id === stageId) ?? null,
   matchedBy: 'name',
@@ -52,8 +53,16 @@ const row = (overrides: Partial<AureliaClient> = {}, onboarding = onboardingFor(
   activity: null,
   alerts: [],
   health: 'ok',
+  computedHealth: 'ok',
+  manualHealth: null,
   signals: [],
   onboarding,
+  nps: null,
+  process: null,
+  onboardingStatus: null,
+  subscription: { state: 'activo', manual: false },
+  pendingTasks: null,
+  nextMeeting: null,
 })
 
 describe('signalsFor', () => {
@@ -93,9 +102,10 @@ describe('matchesFilters', () => {
   it('filtra por el estado de la suscripción, incluidos los elegidos por el equipo', () => {
     const configuring: DirectoryRow = { ...row(), subscription: { state: 'en_configuracion', manual: true } }
     const filters = { ...DEFAULT_FILTERS, status: 'all' as const, excludeTrial: false }
-    expect(matchesFilters(configuring, { ...filters, subscription: 'en_configuracion' })).toBe(true)
-    expect(matchesFilters(configuring, { ...filters, subscription: 'activo' })).toBe(false)
-    expect(matchesFilters(configuring, { ...filters, subscription: 'all' })).toBe(true)
+    expect(matchesFilters(configuring, { ...filters, subscriptions: ['en_configuracion'] })).toBe(true)
+    expect(matchesFilters(configuring, { ...filters, subscriptions: ['activo', 'en_configuracion'] })).toBe(true)
+    expect(matchesFilters(configuring, { ...filters, subscriptions: ['activo'] })).toBe(false)
+    expect(matchesFilters(configuring, { ...filters, subscriptions: [] })).toBe(true)
   })
 
   it('filtra por estado del cliente, VPO / NPO y categoría de NPS', () => {
@@ -135,6 +145,35 @@ describe('matchesFilters: etapas y onboarding no completado', () => {
     expect(by('in_onboarding')).toEqual([false, true, false])
     expect(by('no_onboarding')).toEqual([false, false, false])
     expect(by('unset')).toEqual([false, false, true])
+  })
+})
+
+describe('directorySummary y churnSummary', () => {
+  it('cuenta por estado de onboarding y alertas', () => {
+    const rows: DirectoryRow[] = [
+      { ...row(), onboardingStatus: 'in_onboarding' },
+      { ...row(), onboardingStatus: 'finished', health: 'critical' },
+      { ...row(), onboardingStatus: 'no_onboarding' },
+      { ...row(), onboardingStatus: null, health: 'warning' },
+    ]
+    expect(directorySummary(rows)).toEqual({ total: 4, in_onboarding: 1, finished: 1, no_onboarding: 1, unset: 1, alerts: 2 })
+  })
+
+  it('separa las bajas del período por NPO / VPO y suma el plan mensual', () => {
+    const range = { start: new Date('2026-11-01T03:00:00Z'), end: new Date('2026-12-01T02:59:59Z') }
+    const churned = (churnedAt: string, process: DirectoryRow['process'], planMonthlyPrice = 100): DirectoryRow => ({ ...row({ status: 'churned', churnedAt, planMonthlyPrice, mrr: 0 }), process })
+    const summary = churnSummary(
+      [
+        churned('2026-11-10T12:00:00Z', 'npo', 150),
+        churned('2026-11-20T12:00:00Z', 'npo', 50),
+        churned('2026-11-15T12:00:00Z', 'vpo'),
+        churned('2026-11-16T12:00:00Z', null),
+        churned('2026-10-15T12:00:00Z', 'vpo'),
+        { ...row(), process: 'npo' },
+      ],
+      range,
+    )
+    expect(summary).toEqual({ withOnboarding: { count: 2, mrr: 200 }, withoutOnboarding: { count: 1, mrr: 100 }, unset: { count: 1, mrr: 100 } })
   })
 })
 

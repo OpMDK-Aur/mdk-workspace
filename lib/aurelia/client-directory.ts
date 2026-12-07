@@ -179,6 +179,42 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
   { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
   { id: 'stalled', label: 'Onboarding trabado', test: (row) => row.onboarding.stalled },
 ]
+const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
+
+export type DirectorySummary = Record<OnboardingStatus, number> & { total: number; unset: number; alerts: number }
+
+/** Totales de las tarjetas de arriba sobre las filas ya filtradas. */
+export function directorySummary(rows: DirectoryRow[]): DirectorySummary {
+  const summary: DirectorySummary = { total: rows.length, in_onboarding: 0, finished: 0, no_onboarding: 0, unset: 0, alerts: 0 }
+  for (const row of rows) {
+    if (row.onboardingStatus) summary[row.onboardingStatus] += 1
+    else summary.unset += 1
+    if (hasAlerts(row)) summary.alerts += 1
+  }
+  return summary
+}
+
+export type ChurnBucket = { count: number; mrr: number }
+export type ChurnSummary = { withOnboarding: ChurnBucket; withoutOnboarding: ChurnBucket; unset: ChurnBucket }
+
+/**
+ * Bajas con fecha de baja dentro del período. Con onboarding = NPO; sin onboarding = VPO.
+ * El MRR perdido es el valor mensual del plan al momento de la baja (el `mrr` de un dado de baja ya es 0).
+ */
+export function churnSummary(rows: DirectoryRow[], range: { start: Date; end: Date }): ChurnSummary {
+  const empty = (): ChurnBucket => ({ count: 0, mrr: 0 })
+  const summary: ChurnSummary = { withOnboarding: empty(), withoutOnboarding: empty(), unset: empty() }
+  for (const { client, process } of rows) {
+    if (client.status !== 'churned' || !client.churnedAt) continue
+    const at = new Date(client.churnedAt).getTime()
+    if (!(at >= range.start.getTime() && at <= range.end.getTime())) continue
+    const bucket = process === 'npo' ? summary.withOnboarding : process === 'vpo' ? summary.withoutOnboarding : summary.unset
+    bucket.count += 1
+    bucket.mrr += client.planMonthlyPrice ?? 0
+  }
+  return summary
+}
+
 export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)
 
 export type StatusFilter = 'active' | 'churned' | 'all'
@@ -191,7 +227,8 @@ export type DirectoryFilters = {
   search: string
   status: StatusFilter
   /** Estado de la suscripción elegido por el equipo (o derivado de Aurelia). */
-  subscription: SubscriptionState | 'all'
+  /** Estados de suscripción elegidos; vacío = todos. */
+  subscriptions: SubscriptionState[]
   /** Estado del cliente (el fijado a mano o el calculado por las alertas). */
   health: ClientHealth | 'all'
   /** En onboarding / finalizado / sin onboarding, según VPO / NPO y la fecha de cierre. */
@@ -215,7 +252,7 @@ export type DirectoryFilters = {
 export const DEFAULT_FILTERS: DirectoryFilters = {
   search: '',
   status: 'active',
-  subscription: 'all',
+  subscriptions: [],
   health: 'all',
   onboardingStatus: 'all',
   process: 'all',
@@ -237,7 +274,7 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
 export const ADVANCED_FILTER_KEYS = [
   'health',
   'onboardingStatus',
-  'subscription',
+  'subscriptions',
   'nps',
   'onboarding',
   'process',
@@ -274,7 +311,7 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.status === 'active' && client.status === 'churned') return false
   if (filters.status === 'churned' && client.status !== 'churned') return false
   if (filters.excludeTrial && client.status === 'trial') return false
-  if (filters.subscription !== 'all' && row.subscription.state !== filters.subscription) return false
+  if (filters.subscriptions.length > 0 && !filters.subscriptions.includes(row.subscription.state)) return false
   if (filters.health !== 'all' && row.health !== filters.health) return false
   if (filters.process !== 'all' && row.process !== (filters.process === 'none' ? null : filters.process)) return false
   if (filters.nps !== 'all') {
