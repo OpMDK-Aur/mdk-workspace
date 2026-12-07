@@ -65,6 +65,13 @@ function ChurnCard({ label, hint, bucket, currency, loading }: { label: string; 
           <span className="text-sm tabular-nums text-destructive">{`−${formatMoney(bucket.mrr, currency)} MRR`}</span>
         </div>
       )}
+      {!loading && (
+        <span className="text-xs text-foreground">
+          {bucket.requested > 0
+            ? `Incluye ${bucket.requested} en "Solicita cancelación" (−${formatMoney(bucket.requestedMrr, currency)} MRR)`
+            : 'Sin clientes en "Solicita cancelación" en el período'}
+        </span>
+      )}
       <span className="text-xs text-muted-foreground">{hint}</span>
     </div>
   )
@@ -90,7 +97,10 @@ export function ChurnCards({
   return (
     <section aria-labelledby="clients-churn-title" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="clients-churn-title" className="text-sm font-semibold text-foreground">Bajas del período</h2>
+        <div className="flex flex-col gap-0.5">
+          <h2 id="clients-churn-title" className="text-sm font-semibold text-foreground">Bajas del período</h2>
+          <p className="text-xs text-muted-foreground">Bajas con fecha en el período más los clientes en &quot;Solicita cancelación&quot; (por su fecha de cancelación; sin fecha, cuentan si el período incluye hoy).</p>
+        </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Select value={period} onValueChange={(value) => onPeriod(value as PeriodKey)}>
             <SelectTrigger size="sm" className="h-8 w-44 text-xs" aria-label="Período de las bajas">
@@ -110,8 +120,8 @@ export function ChurnCards({
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <ChurnCard label="Bajas con onboarding" hint="NPO · MRR = plan mensual al darse de baja" bucket={churn.withOnboarding} currency={currency} loading={loadingFollowup} />
-        <ChurnCard label="Bajas sin onboarding" hint="VPO · MRR = plan mensual al darse de baja" bucket={churn.withoutOnboarding} currency={currency} loading={loadingFollowup} />
+        <ChurnCard label="Bajas con onboarding" hint="NPO · MRR = plan mensual" bucket={churn.withOnboarding} currency={currency} loading={loadingFollowup} />
+        <ChurnCard label="Bajas sin onboarding" hint="VPO · MRR = plan mensual" bucket={churn.withoutOnboarding} currency={currency} loading={loadingFollowup} />
       </div>
       {churn.unset.count > 0 && (
         <p className="text-xs text-muted-foreground">

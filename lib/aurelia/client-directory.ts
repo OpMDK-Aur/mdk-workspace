@@ -65,6 +65,8 @@ export type DirectoryRow = {
   onboardingStatus: OnboardingStatus | null
   /** Estado de suscripción: el elegido por el equipo o, si no hay, el derivado de Aurelia. */
   subscription: { state: SubscriptionState; manual: boolean }
+  /** Fecha de cancelación cargada cuando el estado es "Solicita cancelación". */
+  cancelAt: string | null
   /** Tareas del cliente que no llegaron a Resolución / Producción; null si no se cargaron. */
   pendingTasks: number | null
   /** Próxima reunión programada (hoy o después); null si no hay. */
@@ -166,6 +168,7 @@ export function buildDirectoryRows({
       process: followup?.procesoOnboarding ?? null,
       onboardingStatus: onboardingStatusOf(followup),
       subscription: { state: followup?.estadoSuscripcion ?? derivedSubscriptionState(client.status), manual: Boolean(followup?.estadoSuscripcion) },
+      cancelAt: followup?.estadoSuscripcion === 'solicita_cancelacion' ? followup.fechaCancelacion : null,
       pendingTasks: pendingTasks ? pendingTasks.get(client.id) ?? 0 : null,
       nextMeeting: meetingsByClient?.get(client.id)?.[0] ?? null,
     }
@@ -194,23 +197,38 @@ export function directorySummary(rows: DirectoryRow[]): DirectorySummary {
   return summary
 }
 
-export type ChurnBucket = { count: number; mrr: number }
+/** `count` y `mrr` incluyen las solicitudes de cancelación; `requested*` es esa parte. */
+export type ChurnBucket = { count: number; mrr: number; requested: number; requestedMrr: number }
 export type ChurnSummary = { withOnboarding: ChurnBucket; withoutOnboarding: ChurnBucket; unset: ChurnBucket }
 
+/** Fecha en que cuenta como baja: la real o, si "Solicita cancelación", la fecha de cancelación cargada. */
+function churnMoment(row: DirectoryRow, now: Date): { at: number; requested: boolean } | null {
+  const { client } = row
+  if (client.status === 'churned') return client.churnedAt ? { at: new Date(client.churnedAt).getTime(), requested: false } : null
+  if (row.subscription.state !== 'solicita_cancelacion') return null
+  // Sin fecha cargada es una solicitud vigente: cuenta en los períodos que incluyen hoy.
+  return { at: row.cancelAt ? new Date(`${row.cancelAt.slice(0, 10)}T12:00:00-03:00`).getTime() : now.getTime(), requested: true }
+}
+
 /**
- * Bajas con fecha de baja dentro del período. Con onboarding = NPO; sin onboarding = VPO.
- * El MRR perdido es el valor mensual del plan al momento de la baja (el `mrr` de un dado de baja ya es 0).
+ * Bajas del período (con fecha de baja dentro del rango) más los clientes en "Solicita cancelación".
+ * Con onboarding = NPO; sin onboarding = VPO.
+ * El MRR perdido es el valor mensual del plan (el `mrr` de un dado de baja ya es 0).
  */
-export function churnSummary(rows: DirectoryRow[], range: { start: Date; end: Date }): ChurnSummary {
-  const empty = (): ChurnBucket => ({ count: 0, mrr: 0 })
+export function churnSummary(rows: DirectoryRow[], range: { start: Date; end: Date }, now = new Date()): ChurnSummary {
+  const empty = (): ChurnBucket => ({ count: 0, mrr: 0, requested: 0, requestedMrr: 0 })
   const summary: ChurnSummary = { withOnboarding: empty(), withoutOnboarding: empty(), unset: empty() }
-  for (const { client, process } of rows) {
-    if (client.status !== 'churned' || !client.churnedAt) continue
-    const at = new Date(client.churnedAt).getTime()
-    if (!(at >= range.start.getTime() && at <= range.end.getTime())) continue
-    const bucket = process === 'npo' ? summary.withOnboarding : process === 'vpo' ? summary.withoutOnboarding : summary.unset
+  for (const row of rows) {
+    const moment = churnMoment(row, now)
+    if (!moment || !(moment.at >= range.start.getTime() && moment.at <= range.end.getTime())) continue
+    const bucket = row.process === 'npo' ? summary.withOnboarding : row.process === 'vpo' ? summary.withoutOnboarding : summary.unset
+    const amount = row.client.planMonthlyPrice ?? row.client.mrr
     bucket.count += 1
-    bucket.mrr += client.planMonthlyPrice ?? 0
+    bucket.mrr += amount
+    if (moment.requested) {
+      bucket.requested += 1
+      bucket.requestedMrr += amount
+    }
   }
   return summary
 }

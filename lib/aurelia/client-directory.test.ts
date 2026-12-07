@@ -61,6 +61,7 @@ const row = (overrides: Partial<AureliaClient> = {}, onboarding = onboardingFor(
   process: null,
   onboardingStatus: null,
   subscription: { state: 'activo', manual: false },
+  cancelAt: null,
   pendingTasks: null,
   nextMeeting: null,
 })
@@ -173,7 +174,26 @@ describe('directorySummary y churnSummary', () => {
       ],
       range,
     )
-    expect(summary).toEqual({ withOnboarding: { count: 2, mrr: 200 }, withoutOnboarding: { count: 1, mrr: 100 }, unset: { count: 1, mrr: 100 } })
+    expect(summary).toEqual({
+      withOnboarding: { count: 2, mrr: 200, requested: 0, requestedMrr: 0 },
+      withoutOnboarding: { count: 1, mrr: 100, requested: 0, requestedMrr: 0 },
+      unset: { count: 1, mrr: 100, requested: 0, requestedMrr: 0 },
+    })
+  })
+
+  it('suma "Solicita cancelación" por su fecha de cancelación, o hoy si no tiene', () => {
+    const range = { start: new Date('2026-11-01T03:00:00Z'), end: new Date('2026-12-01T02:59:59Z') }
+    const requesting = (cancelAt: string | null, process: DirectoryRow['process']): DirectoryRow => ({
+      ...row({ status: 'active', planMonthlyPrice: 80, mrr: 80 }),
+      process,
+      subscription: { state: 'solicita_cancelacion', manual: true },
+      cancelAt,
+    })
+    const inside = churnSummary([requesting('2026-11-25', 'npo'), requesting('2026-12-10', 'npo'), requesting(null, 'vpo')], range, new Date('2026-11-20T12:00:00Z'))
+    expect(inside.withOnboarding).toEqual({ count: 1, mrr: 80, requested: 1, requestedMrr: 80 })
+    expect(inside.withoutOnboarding).toEqual({ count: 1, mrr: 80, requested: 1, requestedMrr: 80 })
+    const later = churnSummary([requesting(null, 'vpo')], range, new Date('2026-12-07T12:00:00Z'))
+    expect(later.withoutOnboarding.count).toBe(0)
   })
 })
 
