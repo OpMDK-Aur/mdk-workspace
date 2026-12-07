@@ -99,7 +99,7 @@ export function ChurnCards({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-0.5">
           <h2 id="clients-churn-title" className="text-sm font-semibold text-foreground">Bajas del período</h2>
-          <p className="text-xs text-muted-foreground">Bajas con fecha en el período más los clientes en &quot;Solicita cancelación&quot; (por su fecha de cancelación; sin fecha, cuentan si el período incluye hoy).</p>
+          <p className="text-xs text-muted-foreground">Bajas con fecha en el período más los clientes en &quot;Solicita cancelación&quot;, según su fecha de cancelación (aunque sea más adelante en el mes); sin fecha cargada, cuentan si el período incluye hoy.</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Select value={period} onValueChange={(value) => onPeriod(value as PeriodKey)}>

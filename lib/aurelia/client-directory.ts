@@ -204,10 +204,13 @@ export type ChurnSummary = { withOnboarding: ChurnBucket; withoutOnboarding: Chu
 /** Fecha en que cuenta como baja: la real o, si "Solicita cancelación", la fecha de cancelación cargada. */
 function churnMoment(row: DirectoryRow, now: Date): { at: number; requested: boolean } | null {
   const { client } = row
+  // La solicitud manda sobre la baja de Aurelia: se usa la fecha de cancelación cargada por el equipo.
+  if (row.subscription.state === 'solicita_cancelacion') {
+    if (row.cancelAt) return { at: new Date(`${row.cancelAt.slice(0, 10)}T12:00:00-03:00`).getTime(), requested: true }
+    if (client.status !== 'churned') return { at: now.getTime(), requested: true }
+  }
   if (client.status === 'churned') return client.churnedAt ? { at: new Date(client.churnedAt).getTime(), requested: false } : null
-  if (row.subscription.state !== 'solicita_cancelacion') return null
-  // Sin fecha cargada es una solicitud vigente: cuenta en los períodos que incluyen hoy.
-  return { at: row.cancelAt ? new Date(`${row.cancelAt.slice(0, 10)}T12:00:00-03:00`).getTime() : now.getTime(), requested: true }
+  return null
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AureliaClient } from './metrics'
+import { resolveCalendarPeriod, type AureliaClient } from './metrics'
 import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
 import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
 import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
@@ -194,6 +194,19 @@ describe('directorySummary y churnSummary', () => {
     expect(inside.withoutOnboarding).toEqual({ count: 1, mrr: 80, requested: 1, requestedMrr: 80 })
     const later = churnSummary([requesting(null, 'vpo')], range, new Date('2026-12-07T12:00:00Z'))
     expect(later.withoutOnboarding.count).toBe(0)
+  })
+
+  it('"Este mes" incluye cancelaciones pedidas para más adelante en el mes, y la fecha de cancelación manda sobre la baja de Aurelia', () => {
+    const now = new Date('2026-12-07T15:00:00Z')
+    const range = resolveCalendarPeriod('this_month', now)
+    const requesting = (cancelAt: string, status: AureliaClient['status'] = 'active', churnedAt: string | null = null): DirectoryRow => ({
+      ...row({ status, churnedAt, planMonthlyPrice: 80, mrr: 0 }),
+      process: 'npo',
+      subscription: { state: 'solicita_cancelacion', manual: true },
+      cancelAt,
+    })
+    const summary = churnSummary([requesting('2026-12-28'), requesting('2026-12-15', 'churned', '2026-11-20T12:00:00Z'), requesting('2027-01-05')], range, now)
+    expect(summary.withOnboarding).toEqual({ count: 2, mrr: 160, requested: 2, requestedMrr: 160 })
   })
 })
 

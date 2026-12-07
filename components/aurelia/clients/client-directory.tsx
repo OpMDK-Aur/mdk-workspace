@@ -22,7 +22,7 @@ import { useAureliaCalendar } from '../use-aurelia-calendar'
 import { useMinuteNow } from '../use-minute-now'
 import { CalendarSyncStatus } from './calendar-sync-status'
 import { DirectorySummaryCards, ChurnCards } from './client-directory-summary'
-import { resolvePeriod, type PeriodKey } from '@/lib/aurelia/metrics'
+import { resolveCalendarPeriod, type PeriodKey } from '@/lib/aurelia/metrics'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
 import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, buildDirectoryRows, churnSummary, directorySummary, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
 import { SortSelect } from './directory-sort'
@@ -130,7 +130,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const churn = useMemo(() => {
     // Las bajas se buscan entre todos los clientes: "Solo activos" o el estado de onboarding las dejarían afuera.
     const pool = rows.filter((row) => matchesFilters(row, { ...deferredFilters, status: 'all', onboardingStatus: 'all' }))
-    return churnSummary(pool, resolvePeriod(period, new Date(), customRange))
+    return churnSummary(pool, resolveCalendarPeriod(period, new Date(), customRange))
   }, [rows, deferredFilters, period, customRange])
   const loadingFollowup = followup.isLoading && !followup.data
   const counts = useMemo(() => Object.fromEntries(QUICK_VIEWS.map((item) => [item.id, filtered.filter(item.test).length])) as Record<QuickView, number>, [filtered])
