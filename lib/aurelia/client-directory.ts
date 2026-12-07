@@ -227,11 +227,26 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
 }
 
 /** Filtros de "Más filtros": los que se muestran como etiquetas removibles. */
-export const ADVANCED_FILTER_KEYS = ['minAmount', 'maxAmount', 'createdFrom', 'createdTo', 'activatedFrom', 'activatedTo', 'churnedFrom', 'churnedTo', 'stageIds'] as const
+export const ADVANCED_FILTER_KEYS = [
+  'health',
+  'subscription',
+  'nps',
+  'onboarding',
+  'process',
+  'stageIds',
+  'minAmount',
+  'maxAmount',
+  'createdFrom',
+  'createdTo',
+  'activatedFrom',
+  'activatedTo',
+  'churnedFrom',
+  'churnedTo',
+] as const
 export type AdvancedFilterKey = (typeof ADVANCED_FILTER_KEYS)[number]
 export const isFilterApplied = (filters: DirectoryFilters, key: AdvancedFilterKey) => {
   const value = filters[key]
-  return Array.isArray(value) ? value.length > 0 : value !== ''
+  return Array.isArray(value) ? value.length > 0 : value !== DEFAULT_FILTERS[key]
 }
 
 const day = (value: string | null) => (value ? value.slice(0, 10) : null)

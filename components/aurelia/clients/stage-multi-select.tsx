@@ -31,7 +31,7 @@ export function StageMultiSelect({ stages, selected, onChange }: { stages: Onboa
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="h-9 justify-between font-normal" aria-label={`Etapas de onboarding: ${stagesSummary(selected, stages)}`}>
+        <Button variant="outline" className="h-9 w-full justify-between font-normal" aria-label={`Etapas de onboarding: ${stagesSummary(selected, stages)}`}>
           <span className="truncate">{stagesSummary(selected, stages)}</span>
           <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
         </Button>
