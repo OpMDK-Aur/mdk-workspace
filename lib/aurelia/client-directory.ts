@@ -179,7 +179,7 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
 export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)
 
 export type StatusFilter = 'active' | 'churned' | 'all'
-export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none' | 'vpo' | 'npo' | 'no_process'
+export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'not_completed' | 'none' | 'vpo' | 'npo' | 'no_process'
 export type ProcessFilter = 'all' | OnboardingProcess | 'none'
 export type NpsFilter = 'all' | NpsCategory | 'none'
 
@@ -202,7 +202,8 @@ export type DirectoryFilters = {
   activatedTo: string
   churnedFrom: string
   churnedTo: string
-  stageId: string
+  /** Etapas de onboarding elegidas; vacío = todas. */
+  stageIds: string[]
 }
 
 export const DEFAULT_FILTERS: DirectoryFilters = {
@@ -222,12 +223,16 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
   activatedTo: '',
   churnedFrom: '',
   churnedTo: '',
-  stageId: '',
+  stageIds: [],
 }
 
 /** Filtros de "Más filtros": los que se muestran como etiquetas removibles. */
-export const ADVANCED_FILTER_KEYS = ['minAmount', 'maxAmount', 'createdFrom', 'createdTo', 'activatedFrom', 'activatedTo', 'churnedFrom', 'churnedTo', 'stageId'] as const
+export const ADVANCED_FILTER_KEYS = ['minAmount', 'maxAmount', 'createdFrom', 'createdTo', 'activatedFrom', 'activatedTo', 'churnedFrom', 'churnedTo', 'stageIds'] as const
 export type AdvancedFilterKey = (typeof ADVANCED_FILTER_KEYS)[number]
+export const isFilterApplied = (filters: DirectoryFilters, key: AdvancedFilterKey) => {
+  const value = filters[key]
+  return Array.isArray(value) ? value.length > 0 : value !== ''
+}
 
 const day = (value: string | null) => (value ? value.slice(0, 10) : null)
 const inRange = (value: string | null, from: string, to: string) => {
@@ -257,11 +262,12 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.onboarding === 'in' && onboarding.state !== 'in_progress') return false
   if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false
   if (filters.onboarding === 'completed' && onboarding.state !== 'completed') return false
+  if (filters.onboarding === 'not_completed' && onboarding.state === 'completed') return false
   if (filters.onboarding === 'none' && onboarding.state !== 'none') return false
   if (filters.onboarding === 'vpo' && row.process !== 'vpo') return false
   if (filters.onboarding === 'npo' && row.process !== 'npo') return false
   if (filters.onboarding === 'no_process' && row.process !== null) return false
-  if (filters.stageId && onboarding.match?.stage?.id !== filters.stageId) return false
+  if (filters.stageIds.length > 0 && !filters.stageIds.includes(onboarding.match?.stage?.id ?? '')) return false
 
   const min = toAmount(filters.minAmount)
   const max = toAmount(filters.maxAmount)

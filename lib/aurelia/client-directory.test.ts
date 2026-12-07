@@ -113,6 +113,26 @@ describe('matchesFilters', () => {
   })
 })
 
+describe('matchesFilters: etapas y onboarding no completado', () => {
+  const inStage = (stageId: string) => row({}, onboardingFor(match(stageId, '2026-11-28T12:00:00Z'), STAGES, NOW))
+
+  it('acepta varias etapas, por ejemplo todas menos una', () => {
+    const filters = { ...DEFAULT_FILTERS, stageIds: ['s1', 's2'] }
+    expect(matchesFilters(inStage('s1'), filters)).toBe(true)
+    expect(matchesFilters(inStage('s2'), filters)).toBe(true)
+    expect(matchesFilters(inStage('s3'), filters)).toBe(false)
+    expect(matchesFilters(row(), filters)).toBe(false)
+    expect(matchesFilters(inStage('s3'), DEFAULT_FILTERS)).toBe(true)
+  })
+
+  it('"no completado" incluye en curso y sin oportunidad, pero no los completados', () => {
+    const filters = { ...DEFAULT_FILTERS, onboarding: 'not_completed' as const }
+    expect(matchesFilters(inStage('s2'), filters)).toBe(true)
+    expect(matchesFilters(row(), filters)).toBe(true)
+    expect(matchesFilters(inStage('s3'), filters)).toBe(false)
+  })
+})
+
 describe('sortRows', () => {
   const named = (name: string, extra: Partial<DirectoryRow>): DirectoryRow => ({ ...row({ name }), process: null, nps: null, subscription: { state: 'activo', manual: false }, ...extra })
   const names = (rows: DirectoryRow[]) => rows.map((item) => item.client.name)

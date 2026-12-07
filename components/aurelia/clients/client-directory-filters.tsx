@@ -12,14 +12,13 @@ import { formatDate } from '@/lib/aurelia/metrics'
 import { ONBOARDING_PROCESSES, SUBSCRIPTION_STATES } from '@/lib/aurelia/followup-shared'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { ClientHealth } from '@/lib/aurelia/controller-shared'
-import { ADVANCED_FILTER_KEYS, DEFAULT_FILTERS, type AdvancedFilterKey, type DirectoryFilters, type NpsFilter, type OnboardingFilter, type ProcessFilter, type StatusFilter } from '@/lib/aurelia/client-directory'
+import { StageMultiSelect, stagesSummary } from './stage-multi-select'
+import { ADVANCED_FILTER_KEYS, DEFAULT_FILTERS, isFilterApplied, type AdvancedFilterKey, type DirectoryFilters, type NpsFilter, type OnboardingFilter, type ProcessFilter, type StatusFilter } from '@/lib/aurelia/client-directory'
 import { cn } from '@/lib/utils'
 import { HEALTH_LABEL } from '../controller/controller-ui'
 
 const HEALTH_OPTIONS: ClientHealth[] = ['critical', 'warning', 'setup', 'ok']
 const HEALTH_DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', setup: 'bg-chart-3', ok: 'bg-status-verde' }
-
-const ANY_STAGE = '__any__'
 
 type Props = {
   filters: DirectoryFilters
@@ -33,6 +32,7 @@ type Props = {
 const shortDate = (value: string) => formatDate(`${value}T12:00:00`)
 
 function appliedLabel(key: AdvancedFilterKey, filters: DirectoryFilters, stages: OnboardingStage[], currency: string) {
+  if (key === 'stageIds') return `Etapas: ${stagesSummary(filters.stageIds, stages)}`
   const value = filters[key]
   switch (key) {
     case 'minAmount':
@@ -51,8 +51,6 @@ function appliedLabel(key: AdvancedFilterKey, filters: DirectoryFilters, stages:
       return `Baja desde ${shortDate(value)}`
     case 'churnedTo':
       return `Baja hasta ${shortDate(value)}`
-    case 'stageId':
-      return `Etapa: ${stages.find((stage) => stage.id === value)?.name ?? 'desconocida'}`
   }
 }
 
@@ -73,8 +71,8 @@ function DateRange({ label, from, to, onFrom, onTo }: { label: string; from: str
 
 export function ClientDirectoryFilters({ filters, onChange, stages, currency, open, onOpenChange }: Props) {
   const set = <K extends keyof DirectoryFilters>(key: K, value: DirectoryFilters[K]) => onChange({ ...filters, [key]: value })
-  const applied = ADVANCED_FILTER_KEYS.filter((key) => filters[key] !== '')
-  const clearAdvanced = () => onChange({ ...filters, ...Object.fromEntries(ADVANCED_FILTER_KEYS.map((key) => [key, ''])) })
+  const applied = ADVANCED_FILTER_KEYS.filter((key) => isFilterApplied(filters, key))
+  const clearAdvanced = () => onChange({ ...filters, ...Object.fromEntries(ADVANCED_FILTER_KEYS.map((key) => [key, DEFAULT_FILTERS[key]])) })
 
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="flex flex-col gap-3">
@@ -141,6 +139,7 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
             <SelectItem value="out">No están en onboarding</SelectItem>
             <SelectSeparator />
             <SelectItem value="completed">Onboarding completado</SelectItem>
+            <SelectItem value="not_completed">Onboarding no completado</SelectItem>
             <SelectItem value="none">Sin oportunidad de onboarding</SelectItem>
           </SelectContent>
         </Select>
@@ -200,18 +199,8 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
           <DateRange label="Fecha de activación" from={filters.activatedFrom} to={filters.activatedTo} onFrom={(value) => set('activatedFrom', value)} onTo={(value) => set('activatedTo', value)} />
           <DateRange label="Fecha de baja" from={filters.churnedFrom} to={filters.churnedTo} onFrom={(value) => set('churnedFrom', value)} onTo={(value) => set('churnedTo', value)} />
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-xs text-muted-foreground">Etapa de onboarding</legend>
-            <Select value={filters.stageId || ANY_STAGE} onValueChange={(value) => set('stageId', value === ANY_STAGE ? '' : value)}>
-              <SelectTrigger className="h-9" aria-label="Etapa de onboarding">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANY_STAGE}>Todas las etapas</SelectItem>
-                {stages.map((stage) => (
-                  <SelectItem key={stage.id} value={stage.id}>{stage.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <legend className="mb-1.5 text-xs text-muted-foreground">Etapas de onboarding</legend>
+            <StageMultiSelect stages={stages} selected={filters.stageIds} onChange={(stageIds) => set('stageIds', stageIds)} />
           </fieldset>
         </div>
       </CollapsibleContent>
