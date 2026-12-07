@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { useStreamed } from './use-streamed'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AureliaDataset } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
@@ -23,21 +23,6 @@ type Props = {
 
 const LOADING_ONBOARDING: AureliaOnboardingData = { available: false, message: 'Cargando onboarding...' }
 const LOADING_CONFIG: ConfigResult = { available: false, message: 'Cargando estado de los agentes...' }
-
-/**
- * Valor de una promesa que llega por streaming desde el servidor. Mientras no
- * se resuelve devuelve `fallback`, así la tabla ya se puede usar y no pierde su
- * estado (filtros, pestaña) cuando llegan los datos.
- */
-function useStreamed<T>(promise: Promise<T>, fallback: T): { value: T; loading: boolean } {
-  const [state, setState] = useState<{ promise: Promise<T>; value: T } | null>(null)
-  useEffect(() => {
-    let active = true
-    promise.then((value) => { if (active) setState({ promise, value }) })
-    return () => { active = false }
-  }, [promise])
-  return state?.promise === promise ? { value: state.value, loading: false } : { value: fallback, loading: true }
-}
 
 export function AureliaClientsView({ dataset, onboarding: onboardingPromise, config: configPromise, initialView }: Props) {
   const actions = useClientActions()

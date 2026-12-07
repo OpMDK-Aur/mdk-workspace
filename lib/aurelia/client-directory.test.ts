@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { AureliaClient } from './metrics'
+import { resolveCalendarPeriod, type AureliaClient } from './metrics'
 import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
-import { DEFAULT_FILTERS, buildDirectoryRows, matchesFilters, onboardingFor, signalsFor, type DirectoryRow } from './client-directory'
+import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
 import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime()
@@ -39,6 +39,7 @@ const match = (stageId: string, stageAt: string): OnboardingMatch => ({
   stageAt,
   createdAt: null,
   updatedAt: null,
+  status: null,
   contact: { id: null, name: null, email: null, phone: null },
   stage: STAGES.find((stage) => stage.id === stageId) ?? null,
   matchedBy: 'name',
@@ -52,8 +53,17 @@ const row = (overrides: Partial<AureliaClient> = {}, onboarding = onboardingFor(
   activity: null,
   alerts: [],
   health: 'ok',
+  computedHealth: 'ok',
+  manualHealth: null,
   signals: [],
   onboarding,
+  nps: null,
+  process: null,
+  onboardingStatus: null,
+  subscription: { state: 'activo', manual: false },
+  cancelAt: null,
+  pendingTasks: null,
+  nextMeeting: null,
 })
 
 describe('signalsFor', () => {
@@ -88,6 +98,144 @@ describe('matchesFilters', () => {
     expect(matchesFilters(row({ status: 'trial' }), DEFAULT_FILTERS)).toBe(false)
     expect(matchesFilters(row({ status: 'churned' }), DEFAULT_FILTERS)).toBe(false)
     expect(matchesFilters(row({ status: 'churned' }), { ...DEFAULT_FILTERS, status: 'churned' })).toBe(true)
+  })
+
+  it('filtra por el estado de la suscripción, incluidos los elegidos por el equipo', () => {
+    const configuring: DirectoryRow = { ...row(), subscription: { state: 'en_configuracion', manual: true } }
+    const filters = { ...DEFAULT_FILTERS, status: 'all' as const, excludeTrial: false }
+    expect(matchesFilters(configuring, { ...filters, subscriptions: ['en_configuracion'] })).toBe(true)
+    expect(matchesFilters(configuring, { ...filters, subscriptions: ['activo', 'en_configuracion'] })).toBe(true)
+    expect(matchesFilters(configuring, { ...filters, subscriptions: ['activo'] })).toBe(false)
+    expect(matchesFilters(configuring, { ...filters, subscriptions: [] })).toBe(true)
+  })
+
+  it('filtra por estado del cliente, VPO / NPO y categoría de NPS', () => {
+    const base = row()
+    const promoter: DirectoryRow = { ...base, health: 'critical', process: 'npo', nps: { fecha: null, nota: 5, index: 0 } }
+    const unmarked: DirectoryRow = { ...base, process: null, nps: null }
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, health: 'critical' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, health: 'ok' })).toBe(false)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, process: 'npo' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, process: 'vpo' })).toBe(false)
+    expect(matchesFilters(unmarked, { ...DEFAULT_FILTERS, process: 'none' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, nps: 'promotor' })).toBe(true)
+    expect(matchesFilters(promoter, { ...DEFAULT_FILTERS, nps: 'detractor' })).toBe(false)
+    expect(matchesFilters(unmarked, { ...DEFAULT_FILTERS, nps: 'none' })).toBe(true)
+  })
+})
+
+describe('matchesFilters: etapas y onboarding no completado', () => {
+  const inStage = (stageId: string) => row({}, onboardingFor(match(stageId, '2026-11-28T12:00:00Z'), STAGES, NOW))
+
+  it('acepta varias etapas, por ejemplo todas menos una', () => {
+    const filters = { ...DEFAULT_FILTERS, stageIds: ['s1', 's2'] }
+    expect(matchesFilters(inStage('s1'), filters)).toBe(true)
+    expect(matchesFilters(inStage('s2'), filters)).toBe(true)
+    expect(matchesFilters(inStage('s3'), filters)).toBe(false)
+    expect(matchesFilters(row(), filters)).toBe(false)
+    expect(matchesFilters(inStage('s3'), DEFAULT_FILTERS)).toBe(true)
+  })
+
+  it('filtra por estado de onboarding (VPO / NPO y cierre), sin importar la etapa del CRM', () => {
+    const finished: DirectoryRow = { ...inStage('s2'), onboardingStatus: 'finished' }
+    const inProgress: DirectoryRow = { ...inStage('s3'), onboardingStatus: 'in_onboarding' }
+    const unset: DirectoryRow = { ...row(), onboardingStatus: null }
+    const by = (onboardingStatus: typeof DEFAULT_FILTERS.onboardingStatus) => [finished, inProgress, unset].map((item) => matchesFilters(item, { ...DEFAULT_FILTERS, onboardingStatus }))
+    expect(by('all')).toEqual([true, true, true])
+    expect(by('finished')).toEqual([true, false, false])
+    expect(by('in_onboarding')).toEqual([false, true, false])
+    expect(by('no_onboarding')).toEqual([false, false, false])
+    expect(by('unset')).toEqual([false, false, true])
+  })
+})
+
+describe('directorySummary y churnSummary', () => {
+  it('cuenta por estado de onboarding y alertas', () => {
+    const rows: DirectoryRow[] = [
+      { ...row(), onboardingStatus: 'in_onboarding' },
+      { ...row(), onboardingStatus: 'finished', health: 'critical' },
+      { ...row(), onboardingStatus: 'no_onboarding' },
+      { ...row(), onboardingStatus: null, health: 'warning' },
+    ]
+    expect(directorySummary(rows)).toMatchObject({ total: 4, in_onboarding: 1, finished: 1, no_onboarding: 1, unset: 1, alerts: 2 })
+  })
+
+  it('cuenta las solicitudes de cancelación, bajar y subir plan con el valor del plan', () => {
+    const requesting = (state: DirectoryRow['subscription']['state'], planMonthlyPrice: number): DirectoryRow => ({ ...row({ planMonthlyPrice }), subscription: { state, manual: true } })
+    const { requests } = directorySummary([requesting('solicita_cancelacion', 100), requesting('solicita_cancelacion', 50), requesting('solicita_bajar_plan', 80), requesting('activo', 999)])
+    expect(requests).toEqual({
+      solicita_cancelacion: { count: 2, mrr: 150 },
+      solicita_bajar_plan: { count: 1, mrr: 80 },
+      solicita_subir_plan: { count: 0, mrr: 0 },
+    })
+  })
+
+  it('separa las bajas del período por NPO / VPO y suma el plan mensual', () => {
+    const range = { start: new Date('2026-11-01T03:00:00Z'), end: new Date('2026-12-01T02:59:59Z') }
+    const churned = (churnedAt: string, process: DirectoryRow['process'], planMonthlyPrice = 100): DirectoryRow => ({ ...row({ status: 'churned', churnedAt, planMonthlyPrice, mrr: 0 }), process })
+    const summary = churnSummary(
+      [
+        churned('2026-11-10T12:00:00Z', 'npo', 150),
+        churned('2026-11-20T12:00:00Z', 'npo', 50),
+        churned('2026-11-15T12:00:00Z', 'vpo'),
+        churned('2026-11-16T12:00:00Z', null),
+        churned('2026-10-15T12:00:00Z', 'vpo'),
+        { ...row(), process: 'npo' },
+      ],
+      range,
+    )
+    expect(summary).toEqual({
+      withOnboarding: { count: 2, mrr: 200, requested: 0, requestedMrr: 0 },
+      withoutOnboarding: { count: 1, mrr: 100, requested: 0, requestedMrr: 0 },
+      unset: { count: 1, mrr: 100, requested: 0, requestedMrr: 0 },
+    })
+  })
+
+  it('suma "Solicita cancelación" por su fecha de cancelación, o hoy si no tiene', () => {
+    const range = { start: new Date('2026-11-01T03:00:00Z'), end: new Date('2026-12-01T02:59:59Z') }
+    const requesting = (cancelAt: string | null, process: DirectoryRow['process']): DirectoryRow => ({
+      ...row({ status: 'active', planMonthlyPrice: 80, mrr: 80 }),
+      process,
+      subscription: { state: 'solicita_cancelacion', manual: true },
+      cancelAt,
+    })
+    const inside = churnSummary([requesting('2026-11-25', 'npo'), requesting('2026-12-10', 'npo'), requesting(null, 'vpo')], range, new Date('2026-11-20T12:00:00Z'))
+    expect(inside.withOnboarding).toEqual({ count: 1, mrr: 80, requested: 1, requestedMrr: 80 })
+    expect(inside.withoutOnboarding).toEqual({ count: 1, mrr: 80, requested: 1, requestedMrr: 80 })
+    const later = churnSummary([requesting(null, 'vpo')], range, new Date('2026-12-07T12:00:00Z'))
+    expect(later.withoutOnboarding.count).toBe(0)
+  })
+
+  it('"Este mes" incluye cancelaciones pedidas para más adelante en el mes, y la fecha de cancelación manda sobre la baja de Aurelia', () => {
+    const now = new Date('2026-12-07T15:00:00Z')
+    const range = resolveCalendarPeriod('this_month', now)
+    const requesting = (cancelAt: string, status: AureliaClient['status'] = 'active', churnedAt: string | null = null): DirectoryRow => ({
+      ...row({ status, churnedAt, planMonthlyPrice: 80, mrr: 0 }),
+      process: 'npo',
+      subscription: { state: 'solicita_cancelacion', manual: true },
+      cancelAt,
+    })
+    const summary = churnSummary([requesting('2026-12-28'), requesting('2026-12-15', 'churned', '2026-11-20T12:00:00Z'), requesting('2027-01-05')], range, now)
+    expect(summary.withOnboarding).toEqual({ count: 2, mrr: 160, requested: 2, requestedMrr: 160 })
+  })
+})
+
+describe('sortRows', () => {
+  const named = (name: string, extra: Partial<DirectoryRow>): DirectoryRow => ({ ...row({ name }), process: null, nps: null, subscription: { state: 'activo', manual: false }, ...extra })
+  const names = (rows: DirectoryRow[]) => rows.map((item) => item.client.name)
+
+  it('ordena por NPS en ambos sentidos y deja a los que no tienen al final', () => {
+    const rows = [named('B', { nps: { fecha: null, nota: 3, index: 0 } }), named('A', {}), named('C', { nps: { fecha: null, nota: 5, index: 0 } })]
+    expect(names(sortRows(rows, { key: 'nps', dir: 'asc' }))).toEqual(['B', 'C', 'A'])
+    expect(names(sortRows(rows, { key: 'nps', dir: 'desc' }))).toEqual(['C', 'B', 'A'])
+  })
+
+  it('ordena por estado de suscripción, VPO / NPO, estado y nombre', () => {
+    const rows = [named('Zeta', { subscription: { state: 'solicita_cancelacion', manual: true }, process: 'npo', health: 'ok' }), named('Alfa', { process: 'vpo', health: 'critical' }), named('Beta', { subscription: { state: 'trial', manual: false } })]
+    expect(names(sortRows(rows, { key: 'subscription', dir: 'asc' }))).toEqual(['Alfa', 'Beta', 'Zeta'])
+    expect(names(sortRows(rows, { key: 'process', dir: 'asc' }))).toEqual(['Alfa', 'Zeta', 'Beta'])
+    expect(names(sortRows(rows, { key: 'health', dir: 'asc' }))).toEqual(['Alfa', 'Beta', 'Zeta'])
+    expect(names(sortRows(rows, { key: 'name', dir: 'desc' }))).toEqual(['Zeta', 'Beta', 'Alfa'])
   })
 
   it('busca por nombre sin importar mayúsculas ni acentos', () => {
