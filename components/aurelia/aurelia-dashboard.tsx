@@ -17,6 +17,7 @@ import {
   isTrialOnly,
   newPayingClients,
   previousRange,
+  resolveCalendarPeriod,
   resolvePeriod,
   selectKpiClients,
   type AureliaClient,
@@ -33,14 +34,19 @@ import { useAureliaTime } from './use-aurelia-time'
 import { AureliaHeading } from './aurelia-heading'
 import { AureliaKpiGrid } from './aurelia-kpi-grid'
 import { AureliaNewClients } from './aurelia-new-clients'
-import { AureliaOnboardingKpis } from './aurelia-onboarding-kpis'
+import { AureliaClientMetrics, type ConfigResult } from './aurelia-client-metrics'
+import { useStreamed } from './use-streamed'
+
+const LOADING_CONFIG: ConfigResult = { available: false, message: 'Cargando estado de los agentes...' }
 import { AureliaOriginBreakdown } from './aurelia-origin-breakdown'
 import { AureliaGrowthChart } from './aurelia-growth-chart'
 import { AureliaPlanBreakdown } from './aurelia-plan-breakdown'
 
-export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
+export function AureliaDashboard({ dataset, config: configPromise }: { dataset: AureliaDataset; config: Promise<ConfigResult> }) {
   const [period, setPeriod] = useState<PeriodKey>('this_month')
   const [customRange, setCustomRange] = useState(() => ({ from: todayInArgentina().slice(0, 8) + '01', to: todayInArgentina() }))
+  const { value: config, loading: configLoading } = useStreamed(configPromise, LOADING_CONFIG)
+  const churnRange = useMemo(() => resolveCalendarPeriod(period, new Date(), customRange), [period, customRange])
   const [selectedKpi, setSelectedKpi] = useState<KpiKey | null>(null)
   const [selectedClient, setSelectedClient] = useState<AureliaClient | null>(null)
   const [excludeTrial, setExcludeTrial] = useState(false)
@@ -160,7 +166,14 @@ export function AureliaDashboard({ dataset }: { dataset: AureliaDataset }) {
         periodLabel={periodLabel}
       />
 
-      <AureliaOnboardingKpis clients={clients} />
+      <AureliaClientMetrics
+        clients={clients}
+        config={config}
+        configLoading={configLoading}
+        churnRange={churnRange}
+        periodLabel={periodLabel}
+        currency={dataset.currency}
+      />
 
       <AureliaKpiSheet
         kpi={selectedKpi}
