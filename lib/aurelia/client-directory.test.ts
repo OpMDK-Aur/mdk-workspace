@@ -157,7 +157,17 @@ describe('directorySummary y churnSummary', () => {
       { ...row(), onboardingStatus: 'no_onboarding' },
       { ...row(), onboardingStatus: null, health: 'warning' },
     ]
-    expect(directorySummary(rows)).toEqual({ total: 4, in_onboarding: 1, finished: 1, no_onboarding: 1, unset: 1, alerts: 2 })
+    expect(directorySummary(rows)).toMatchObject({ total: 4, in_onboarding: 1, finished: 1, no_onboarding: 1, unset: 1, alerts: 2 })
+  })
+
+  it('cuenta las solicitudes de cancelación, bajar y subir plan con el valor del plan', () => {
+    const requesting = (state: DirectoryRow['subscription']['state'], planMonthlyPrice: number): DirectoryRow => ({ ...row({ planMonthlyPrice }), subscription: { state, manual: true } })
+    const { requests } = directorySummary([requesting('solicita_cancelacion', 100), requesting('solicita_cancelacion', 50), requesting('solicita_bajar_plan', 80), requesting('activo', 999)])
+    expect(requests).toEqual({
+      solicita_cancelacion: { count: 2, mrr: 150 },
+      solicita_bajar_plan: { count: 1, mrr: 80 },
+      solicita_subir_plan: { count: 0, mrr: 0 },
+    })
   })
 
   it('separa las bajas del período por NPO / VPO y suma el plan mensual', () => {

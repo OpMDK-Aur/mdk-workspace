@@ -184,15 +184,39 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
 ]
 const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
 
-export type DirectorySummary = Record<OnboardingStatus, number> & { total: number; unset: number; alerts: number }
+export const REQUEST_STATES = ['solicita_cancelacion', 'solicita_bajar_plan', 'solicita_subir_plan'] as const satisfies readonly SubscriptionState[]
+export type RequestState = (typeof REQUEST_STATES)[number]
+
+export type DirectorySummary = Record<OnboardingStatus, number> & {
+  total: number
+  unset: number
+  alerts: number
+  /** Clientes en cada estado de solicitud y el valor mensual de sus planes. */
+  requests: Record<RequestState, { count: number; mrr: number }>
+}
+
+const isRequestState = (state: SubscriptionState): state is RequestState => (REQUEST_STATES as readonly string[]).includes(state)
 
 /** Totales de las tarjetas de arriba sobre las filas ya filtradas. */
 export function directorySummary(rows: DirectoryRow[]): DirectorySummary {
-  const summary: DirectorySummary = { total: rows.length, in_onboarding: 0, finished: 0, no_onboarding: 0, unset: 0, alerts: 0 }
+  const summary: DirectorySummary = {
+    total: rows.length,
+    in_onboarding: 0,
+    finished: 0,
+    no_onboarding: 0,
+    unset: 0,
+    alerts: 0,
+    requests: { solicita_cancelacion: { count: 0, mrr: 0 }, solicita_bajar_plan: { count: 0, mrr: 0 }, solicita_subir_plan: { count: 0, mrr: 0 } },
+  }
   for (const row of rows) {
     if (row.onboardingStatus) summary[row.onboardingStatus] += 1
     else summary.unset += 1
     if (hasAlerts(row)) summary.alerts += 1
+    const state = row.subscription.state
+    if (isRequestState(state)) {
+      summary.requests[state].count += 1
+      summary.requests[state].mrr += row.client.planMonthlyPrice ?? row.client.mrr
+    }
   }
   return summary
 }

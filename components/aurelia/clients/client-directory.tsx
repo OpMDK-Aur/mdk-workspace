@@ -21,7 +21,10 @@ import { meetingTime } from '@/lib/aurelia/calendar-meetings'
 import { useAureliaCalendar } from '../use-aurelia-calendar'
 import { useMinuteNow } from '../use-minute-now'
 import { CalendarSyncStatus } from './calendar-sync-status'
-import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, buildDirectoryRows, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
+import { DirectorySummaryCards, ChurnCards } from './client-directory-summary'
+import { resolveCalendarPeriod, type PeriodKey } from '@/lib/aurelia/metrics'
+import { todayInArgentina } from '@/lib/aurelia/time-shared'
+import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, buildDirectoryRows, churnSummary, directorySummary, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
 import { SortSelect } from './directory-sort'
 import { ControllerSourceErrors } from '../controller/controller-sources-notice'
 import { ClientDirectoryFilters } from './client-directory-filters'
@@ -45,6 +48,8 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const [view, setView] = useState<QuickView>(initialView)
   const [filters, setFilters] = useState<DirectoryFilters>(DEFAULT_FILTERS)
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT)
+  const [period, setPeriod] = useState<PeriodKey>('this_month')
+  const [customRange, setCustomRange] = useState(() => ({ from: todayInArgentina().slice(0, 8) + '01', to: todayInArgentina() }))
   const [moreOpen, setMoreOpen] = useState(false)
   const deferredFilters = useDeferredValue(filters)
   const [layout, setLayout] = useState<'list' | 'grid'>('list')
@@ -121,6 +126,13 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   )
 
   const filtered = useMemo(() => rows.filter((row) => matchesFilters(row, deferredFilters)), [rows, deferredFilters])
+  const summary = useMemo(() => directorySummary(filtered), [filtered])
+  const churn = useMemo(() => {
+    // Las bajas se buscan entre todos los clientes: "Solo activos" o el estado de onboarding las dejarían afuera.
+    const pool = rows.filter((row) => matchesFilters(row, { ...deferredFilters, status: 'all', onboardingStatus: 'all' }))
+    return churnSummary(pool, resolveCalendarPeriod(period, new Date(), customRange))
+  }, [rows, deferredFilters, period, customRange])
+  const loadingFollowup = followup.isLoading && !followup.data
   const counts = useMemo(() => Object.fromEntries(QUICK_VIEWS.map((item) => [item.id, filtered.filter(item.test).length])) as Record<QuickView, number>, [filtered])
   const visible = useMemo(() => sortRows(filtered.filter(QUICK_VIEWS.find((item) => item.id === view)?.test ?? (() => true)), sort), [filtered, view, sort])
 
@@ -136,6 +148,20 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   return (
     <div className="flex flex-col gap-4">
       <MaterialSymbolsStylesheet />
+
+      <DirectorySummaryCards
+        summary={summary}
+        onboardingStatus={filters.onboardingStatus}
+        onOnboardingStatus={(onboardingStatus) => setFilters((current) => ({ ...current, onboardingStatus }))}
+        alertsActive={view === 'alerts'}
+        onAlerts={() => setView((current) => (current === 'alerts' ? 'all' : 'alerts'))}
+        loadingFollowup={loadingFollowup}
+        subscriptions={filters.subscriptions}
+        // Igual que el filtro: un estado puntual se busca también entre bajas y trials.
+        onSubscriptions={(subscriptions) => setFilters((current) => (subscriptions.length === 0 ? { ...current, subscriptions } : { ...current, subscriptions, status: 'all', excludeTrial: false }))}
+        currency={dataset.currency}
+      />
+      <ChurnCards churn={churn} currency={dataset.currency} period={period} onPeriod={setPeriod} customRange={customRange} onCustomRange={setCustomRange} loadingFollowup={loadingFollowup} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Vistas rápidas">

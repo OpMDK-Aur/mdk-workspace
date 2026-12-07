@@ -4,7 +4,8 @@ import { useMemo } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { buildDirectoryRows, churnSummary, directorySummary, type ChurnBucket } from '@/lib/aurelia/client-directory'
+import { REQUEST_STATES, buildDirectoryRows, churnSummary, directorySummary, type ChurnBucket } from '@/lib/aurelia/client-directory'
+import { subscriptionStateLabel } from '@/lib/aurelia/followup-shared'
 import { emptyClientActivity, emptyClientConfig, type ControllerConfigData } from '@/lib/aurelia/controller-shared'
 import { formatMoney, type AureliaClient, type DateRange } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
@@ -109,6 +110,17 @@ export function AureliaClientMetrics({
         <MetricCard label="Onboarding finalizado" value={followupMessage ? null : summary.finished} hint={followupMessage ?? 'NPO con fecha de cierre'} loading={followupLoading} />
         <MetricCard label="Sin onboarding" value={followupMessage ? null : summary.no_onboarding} hint={followupMessage ?? 'VPO'} loading={followupLoading} />
         <MetricCard label="Con alertas" value={configReady ? summary.alerts : null} hint={alertsHint} loading={configLoading} href={`${CLIENTS_HREF}?vista=alerts`} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {REQUEST_STATES.map((state) => (
+          <MetricCard
+            key={state}
+            label={subscriptionStateLabel(state)}
+            value={followupMessage ? null : summary.requests[state].count}
+            hint={followupMessage ?? `${formatMoney(summary.requests[state].mrr, currency)} / mes en planes`}
+            loading={followupLoading}
+          />
+        ))}
       </div>
 
       <div className="flex flex-col gap-0.5 pt-2">
