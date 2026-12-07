@@ -6,7 +6,7 @@ import { ChevronRight } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { ONBOARDING_PROCESSES, onboardingProcessInfo, type OnboardingProcess } from '@/lib/aurelia/followup-shared'
+import { ONBOARDING_PROCESSES, isOnboardingFinished, onboardingProcessInfo, type OnboardingProcess } from '@/lib/aurelia/followup-shared'
 import { isInternalAccount, type AureliaClient } from '@/lib/aurelia/metrics'
 import { useAureliaFollowup } from './use-aurelia-followup'
 
@@ -22,7 +22,7 @@ export function AureliaOnboardingKpis({ clients }: { clients: AureliaClient[] })
       if (client.status !== 'active' || isInternalAccount(client)) return false
       return process === 'all' || followups.get(client.id)?.procesoOnboarding === process
     })
-    const finished = active.filter((client) => followups.get(client.id)?.cierreOnboarding).length
+    const finished = active.filter((client) => isOnboardingFinished(followups.get(client.id))).length
     return { inProgress: active.length - finished, finished }
   }, [data, clients, process])
 
@@ -42,8 +42,8 @@ export function AureliaOnboardingKpis({ clients }: { clients: AureliaClient[] })
         </ToggleGroup>
       </div>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6">
-        <OnboardingCard label={`En onboarding${suffix}`} value={counts?.inProgress} hint={hint ?? 'activos sin fecha de cierre'} loading={loading} />
-        <OnboardingCard label={`Onboarding finalizado${suffix}`} value={counts?.finished} hint={hint ?? 'activos con fecha de cierre'} loading={loading} />
+        <OnboardingCard label={`En onboarding${suffix}`} value={counts?.inProgress} hint={hint ?? 'activos sin onboarding finalizado'} loading={loading} />
+        <OnboardingCard label={`Onboarding finalizado${suffix}`} value={counts?.finished} hint={hint ?? 'activos NPO con fecha de cierre'} loading={loading} />
       </div>
     </section>
   )

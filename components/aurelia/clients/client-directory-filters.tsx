@@ -35,8 +35,8 @@ const ONBOARDING_OPTIONS: Array<{ value: OnboardingFilter; label: string } | 'se
   { value: 'in', label: 'En onboarding' },
   { value: 'out', label: 'No están en onboarding' },
   'separator',
-  { value: 'completed', label: 'Completado' },
-  { value: 'not_completed', label: 'No completado' },
+  { value: 'completed', label: 'Finalizado (NPO con cierre)' },
+  { value: 'not_completed', label: 'No finalizado' },
   { value: 'none', label: 'Sin oportunidad de onboarding' },
 ]
 

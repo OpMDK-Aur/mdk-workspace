@@ -27,6 +27,9 @@ export const ONBOARDING_PROCESSES = [
 export type OnboardingProcess = (typeof ONBOARDING_PROCESSES)[number]['id']
 export const isOnboardingProcess = (value: unknown): value is OnboardingProcess => value === 'vpo' || value === 'npo'
 export const onboardingProcessInfo = (process: OnboardingProcess) => ONBOARDING_PROCESSES.find((item) => item.id === process) ?? ONBOARDING_PROCESSES[0]
+/** Onboarding finalizado: cliente NPO con fecha de cierre de onboarding cargada. */
+export const isOnboardingFinished = (followup: Pick<OnboardingFollowup, 'procesoOnboarding' | 'cierreOnboarding'> | null | undefined) =>
+  followup?.procesoOnboarding === 'npo' && Boolean(followup.cierreOnboarding)
 export const PROCESS_MIGRATION_MESSAGE = 'Para marcar VPO / NPO falta correr scripts/aurelia-proceso-onboarding.sql.'
 
 export const SUBSCRIPTION_STATES = [

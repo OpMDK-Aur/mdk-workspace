@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { computeNps, emptyFollowup, latestSurvey, parseDateOnly, parseScore } from './followup-shared'
+import { computeNps, emptyFollowup, isOnboardingFinished, latestSurvey, parseDateOnly, parseScore } from './followup-shared'
+
+describe('isOnboardingFinished', () => {
+  it('exige NPO y fecha de cierre de onboarding', () => {
+    const base = emptyFollowup('c1')
+    expect(isOnboardingFinished({ ...base, procesoOnboarding: 'npo', cierreOnboarding: '2026-11-30' })).toBe(true)
+    expect(isOnboardingFinished({ ...base, procesoOnboarding: 'vpo', cierreOnboarding: '2026-11-30' })).toBe(false)
+    expect(isOnboardingFinished({ ...base, procesoOnboarding: 'npo', cierreOnboarding: null })).toBe(false)
+    expect(isOnboardingFinished({ ...base, procesoOnboarding: null, cierreOnboarding: '2026-11-30' })).toBe(false)
+    expect(isOnboardingFinished(undefined)).toBe(false)
+  })
+})
 
 const withNotes = (id: string, notes: Array<number | null>) => {
   const followup = emptyFollowup(id)
