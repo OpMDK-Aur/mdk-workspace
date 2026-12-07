@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { formatDate } from '@/lib/aurelia/metrics'
+import { SUBSCRIPTION_STATES } from '@/lib/aurelia/followup-shared'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import { ADVANCED_FILTER_KEYS, DEFAULT_FILTERS, type AdvancedFilterKey, type DirectoryFilters, type OnboardingFilter, type StatusFilter } from '@/lib/aurelia/client-directory'
 
@@ -85,6 +86,26 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
             <SelectItem value="active">Solo activos</SelectItem>
             <SelectItem value="churned">Solo bajas</SelectItem>
             <SelectItem value="all">Activos y bajas</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={filters.subscription}
+          onValueChange={(value) => {
+            const subscription = value as DirectoryFilters['subscription']
+            // Un estado puntual se busca entre todos: si no, "Inactivo" o "Trial" quedarían ocultos por los otros filtros.
+            onChange(subscription === 'all' ? { ...filters, subscription } : { ...filters, subscription, status: 'all', excludeTrial: false })
+          }}
+        >
+          <SelectTrigger className="h-9 w-52" aria-label="Estado de la suscripción en el equipo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Suscripción: todas</SelectItem>
+            <SelectSeparator />
+            {SUBSCRIPTION_STATES.map((state) => (
+              <SelectItem key={state.id} value={state.id}>{state.label}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
 

@@ -184,6 +184,8 @@ export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none' | 'vp
 export type DirectoryFilters = {
   search: string
   status: StatusFilter
+  /** Estado de la suscripción elegido por el equipo (o derivado de Aurelia). */
+  subscription: SubscriptionState | 'all'
   onboarding: OnboardingFilter
   excludeTrial: boolean
   minAmount: string
@@ -200,6 +202,7 @@ export type DirectoryFilters = {
 export const DEFAULT_FILTERS: DirectoryFilters = {
   search: '',
   status: 'active',
+  subscription: 'all',
   onboarding: 'all',
   excludeTrial: true,
   minAmount: '',
@@ -234,6 +237,7 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.status === 'active' && client.status === 'churned') return false
   if (filters.status === 'churned' && client.status !== 'churned') return false
   if (filters.excludeTrial && client.status === 'trial') return false
+  if (filters.subscription !== 'all' && row.subscription.state !== filters.subscription) return false
 
   if (filters.onboarding === 'in' && onboarding.state !== 'in_progress') return false
   if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false

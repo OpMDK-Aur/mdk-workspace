@@ -90,6 +90,14 @@ describe('matchesFilters', () => {
     expect(matchesFilters(row({ status: 'churned' }), { ...DEFAULT_FILTERS, status: 'churned' })).toBe(true)
   })
 
+  it('filtra por el estado de la suscripción, incluidos los elegidos por el equipo', () => {
+    const configuring: DirectoryRow = { ...row(), subscription: { state: 'en_configuracion', manual: true } }
+    const filters = { ...DEFAULT_FILTERS, status: 'all' as const, excludeTrial: false }
+    expect(matchesFilters(configuring, { ...filters, subscription: 'en_configuracion' })).toBe(true)
+    expect(matchesFilters(configuring, { ...filters, subscription: 'activo' })).toBe(false)
+    expect(matchesFilters(configuring, { ...filters, subscription: 'all' })).toBe(true)
+  })
+
   it('busca por nombre sin importar mayúsculas ni acentos', () => {
     expect(matchesFilters(row(), { ...DEFAULT_FILTERS, search: 'roga' })).toBe(true)
     expect(matchesFilters(row({ name: 'Óptica Visión' }), { ...DEFAULT_FILTERS, search: 'optica' })).toBe(true)
