@@ -2,7 +2,7 @@ import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
 import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
-import { derivedSubscriptionState, latestSurvey, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
+import { SUBSCRIPTION_STATES, derivedSubscriptionState, latestSurvey, npsCategory, onboardingStatusOf, type NpsCategory, type OnboardingStatus, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
 
 export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
 export type ClientSignal = { key: SignalKey; count: number | null }
@@ -61,8 +61,12 @@ export type DirectoryRow = {
   nps: (Survey & { index: number }) | null
   /** VPO / NPO; null si todavía no se marcó. */
   process: OnboardingProcess | null
+  /** Según VPO / NPO y la fecha de cierre (ver `onboardingStatusOf`); null = sin VPO / NPO. */
+  onboardingStatus: OnboardingStatus | null
   /** Estado de suscripción: el elegido por el equipo o, si no hay, el derivado de Aurelia. */
   subscription: { state: SubscriptionState; manual: boolean }
+  /** Fecha de cancelación cargada cuando el estado es "Solicita cancelación". */
+  cancelAt: string | null
   /** Tareas del cliente que no llegaron a Resolución / Producción; null si no se cargaron. */
   pendingTasks: number | null
   /** Próxima reunión programada (hoy o después); null si no hay. */
@@ -162,7 +166,9 @@ export function buildDirectoryRows({
       onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
       nps: latestSurvey(followup),
       process: followup?.procesoOnboarding ?? null,
+      onboardingStatus: onboardingStatusOf(followup),
       subscription: { state: followup?.estadoSuscripcion ?? derivedSubscriptionState(client.status), manual: Boolean(followup?.estadoSuscripcion) },
+      cancelAt: followup?.estadoSuscripcion === 'solicita_cancelacion' ? followup.fechaCancelacion : null,
       pendingTasks: pendingTasks ? pendingTasks.get(client.id) ?? 0 : null,
       nextMeeting: meetingsByClient?.get(client.id)?.[0] ?? null,
     }
@@ -176,14 +182,104 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
   { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
   { id: 'stalled', label: 'Onboarding trabado', test: (row) => row.onboarding.stalled },
 ]
+const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
+
+export const REQUEST_STATES = ['solicita_cancelacion', 'solicita_bajar_plan', 'solicita_subir_plan'] as const satisfies readonly SubscriptionState[]
+export type RequestState = (typeof REQUEST_STATES)[number]
+
+export type DirectorySummary = Record<OnboardingStatus, number> & {
+  total: number
+  unset: number
+  alerts: number
+  /** Clientes en cada estado de solicitud y el valor mensual de sus planes. */
+  requests: Record<RequestState, { count: number; mrr: number }>
+}
+
+const isRequestState = (state: SubscriptionState): state is RequestState => (REQUEST_STATES as readonly string[]).includes(state)
+
+/** Totales de las tarjetas de arriba sobre las filas ya filtradas. */
+export function directorySummary(rows: DirectoryRow[]): DirectorySummary {
+  const summary: DirectorySummary = {
+    total: rows.length,
+    in_onboarding: 0,
+    finished: 0,
+    no_onboarding: 0,
+    unset: 0,
+    alerts: 0,
+    requests: { solicita_cancelacion: { count: 0, mrr: 0 }, solicita_bajar_plan: { count: 0, mrr: 0 }, solicita_subir_plan: { count: 0, mrr: 0 } },
+  }
+  for (const row of rows) {
+    if (row.onboardingStatus) summary[row.onboardingStatus] += 1
+    else summary.unset += 1
+    if (hasAlerts(row)) summary.alerts += 1
+    const state = row.subscription.state
+    if (isRequestState(state)) {
+      summary.requests[state].count += 1
+      summary.requests[state].mrr += row.client.planMonthlyPrice ?? row.client.mrr
+    }
+  }
+  return summary
+}
+
+/** `count` y `mrr` incluyen las solicitudes de cancelación; `requested*` es esa parte. */
+export type ChurnBucket = { count: number; mrr: number; requested: number; requestedMrr: number }
+export type ChurnSummary = { withOnboarding: ChurnBucket; withoutOnboarding: ChurnBucket; unset: ChurnBucket }
+
+/** Fecha en que cuenta como baja: la real o, si "Solicita cancelación", la fecha de cancelación cargada. */
+function churnMoment(row: DirectoryRow, now: Date): { at: number; requested: boolean } | null {
+  const { client } = row
+  // La solicitud manda sobre la baja de Aurelia: se usa la fecha de cancelación cargada por el equipo.
+  if (row.subscription.state === 'solicita_cancelacion') {
+    if (row.cancelAt) return { at: new Date(`${row.cancelAt.slice(0, 10)}T12:00:00-03:00`).getTime(), requested: true }
+    if (client.status !== 'churned') return { at: now.getTime(), requested: true }
+  }
+  if (client.status === 'churned') return client.churnedAt ? { at: new Date(client.churnedAt).getTime(), requested: false } : null
+  return null
+}
+
+/**
+ * Bajas del período (con fecha de baja dentro del rango) más los clientes en "Solicita cancelación".
+ * Con onboarding = NPO; sin onboarding = VPO.
+ * El MRR perdido es el valor mensual del plan (el `mrr` de un dado de baja ya es 0).
+ */
+export function churnSummary(rows: DirectoryRow[], range: { start: Date; end: Date }, now = new Date()): ChurnSummary {
+  const empty = (): ChurnBucket => ({ count: 0, mrr: 0, requested: 0, requestedMrr: 0 })
+  const summary: ChurnSummary = { withOnboarding: empty(), withoutOnboarding: empty(), unset: empty() }
+  for (const row of rows) {
+    const moment = churnMoment(row, now)
+    if (!moment || !(moment.at >= range.start.getTime() && moment.at <= range.end.getTime())) continue
+    const bucket = row.process === 'npo' ? summary.withOnboarding : row.process === 'vpo' ? summary.withoutOnboarding : summary.unset
+    const amount = row.client.planMonthlyPrice ?? row.client.mrr
+    bucket.count += 1
+    bucket.mrr += amount
+    if (moment.requested) {
+      bucket.requested += 1
+      bucket.requestedMrr += amount
+    }
+  }
+  return summary
+}
+
 export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)
 
 export type StatusFilter = 'active' | 'churned' | 'all'
 export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none' | 'vpo' | 'npo' | 'no_process'
+export type OnboardingStatusFilter = 'all' | OnboardingStatus | 'unset'
+export type ProcessFilter = 'all' | OnboardingProcess | 'none'
+export type NpsFilter = 'all' | NpsCategory | 'none'
 
 export type DirectoryFilters = {
   search: string
   status: StatusFilter
+  /** Estado de la suscripción elegido por el equipo (o derivado de Aurelia). */
+  /** Estados de suscripción elegidos; vacío = todos. */
+  subscriptions: SubscriptionState[]
+  /** Estado del cliente (el fijado a mano o el calculado por las alertas). */
+  health: ClientHealth | 'all'
+  /** En onboarding / finalizado / sin onboarding, según VPO / NPO y la fecha de cierre. */
+  onboardingStatus: OnboardingStatusFilter
+  process: ProcessFilter
+  nps: NpsFilter
   onboarding: OnboardingFilter
   excludeTrial: boolean
   minAmount: string
@@ -194,12 +290,18 @@ export type DirectoryFilters = {
   activatedTo: string
   churnedFrom: string
   churnedTo: string
-  stageId: string
+  /** Etapas de onboarding elegidas; vacío = todas. */
+  stageIds: string[]
 }
 
 export const DEFAULT_FILTERS: DirectoryFilters = {
   search: '',
   status: 'active',
+  subscriptions: [],
+  health: 'all',
+  onboardingStatus: 'all',
+  process: 'all',
+  nps: 'all',
   onboarding: 'all',
   excludeTrial: true,
   minAmount: '',
@@ -210,12 +312,32 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
   activatedTo: '',
   churnedFrom: '',
   churnedTo: '',
-  stageId: '',
+  stageIds: [],
 }
 
 /** Filtros de "Más filtros": los que se muestran como etiquetas removibles. */
-export const ADVANCED_FILTER_KEYS = ['minAmount', 'maxAmount', 'createdFrom', 'createdTo', 'activatedFrom', 'activatedTo', 'churnedFrom', 'churnedTo', 'stageId'] as const
+export const ADVANCED_FILTER_KEYS = [
+  'health',
+  'onboardingStatus',
+  'subscriptions',
+  'nps',
+  'onboarding',
+  'process',
+  'stageIds',
+  'minAmount',
+  'maxAmount',
+  'createdFrom',
+  'createdTo',
+  'activatedFrom',
+  'activatedTo',
+  'churnedFrom',
+  'churnedTo',
+] as const
 export type AdvancedFilterKey = (typeof ADVANCED_FILTER_KEYS)[number]
+export const isFilterApplied = (filters: DirectoryFilters, key: AdvancedFilterKey) => {
+  const value = filters[key]
+  return Array.isArray(value) ? value.length > 0 : value !== DEFAULT_FILTERS[key]
+}
 
 const day = (value: string | null) => (value ? value.slice(0, 10) : null)
 const inRange = (value: string | null, from: string, to: string) => {
@@ -234,15 +356,23 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.status === 'active' && client.status === 'churned') return false
   if (filters.status === 'churned' && client.status !== 'churned') return false
   if (filters.excludeTrial && client.status === 'trial') return false
+  if (filters.subscriptions.length > 0 && !filters.subscriptions.includes(row.subscription.state)) return false
+  if (filters.health !== 'all' && row.health !== filters.health) return false
+  if (filters.process !== 'all' && row.process !== (filters.process === 'none' ? null : filters.process)) return false
+  if (filters.nps !== 'all') {
+    const category = row.nps?.nota == null ? 'none' : npsCategory(row.nps.nota)
+    if (category !== filters.nps) return false
+  }
 
   if (filters.onboarding === 'in' && onboarding.state !== 'in_progress') return false
   if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false
   if (filters.onboarding === 'completed' && onboarding.state !== 'completed') return false
+  if (filters.onboardingStatus !== 'all' && row.onboardingStatus !== (filters.onboardingStatus === 'unset' ? null : filters.onboardingStatus)) return false
   if (filters.onboarding === 'none' && onboarding.state !== 'none') return false
   if (filters.onboarding === 'vpo' && row.process !== 'vpo') return false
   if (filters.onboarding === 'npo' && row.process !== 'npo') return false
   if (filters.onboarding === 'no_process' && row.process !== null) return false
-  if (filters.stageId && onboarding.match?.stage?.id !== filters.stageId) return false
+  if (filters.stageIds.length > 0 && !filters.stageIds.includes(onboarding.match?.stage?.id ?? '')) return false
 
   const min = toAmount(filters.minAmount)
   const max = toAmount(filters.maxAmount)
@@ -262,8 +392,46 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
 
 const HEALTH_RANK: Record<ClientHealth, number> = { critical: 0, warning: 1, setup: 2, ok: 3 }
 
-export function sortRows(rows: DirectoryRow[]) {
-  return [...rows].sort(
-    (a, b) => HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || b.signals.length - a.signals.length || a.client.name.localeCompare(b.client.name, 'es'),
-  )
+export const SORT_KEYS = [
+  { id: 'default', label: 'Prioridad (estado y alertas)' },
+  { id: 'name', label: 'Cliente' },
+  { id: 'health', label: 'Estado del cliente' },
+  { id: 'subscription', label: 'Estado de suscripción' },
+  { id: 'process', label: 'VPO / NPO' },
+  { id: 'nps', label: 'Último NPS' },
+] as const
+export type SortKey = (typeof SORT_KEYS)[number]['id']
+export type SortState = { key: SortKey; dir: 'asc' | 'desc' }
+export const DEFAULT_SORT: SortState = { key: 'default', dir: 'asc' }
+
+const SUBSCRIPTION_RANK = new Map(SUBSCRIPTION_STATES.map((state, index) => [state.id, index]))
+const PROCESS_RANK: Record<OnboardingProcess, number> = { vpo: 0, npo: 1 }
+
+/** Valor de orden de cada columna; null = sin dato, va siempre al final. */
+function sortValue(row: DirectoryRow, key: Exclude<SortKey, 'default' | 'name'>): number | null {
+  switch (key) {
+    case 'health':
+      return HEALTH_RANK[row.health]
+    case 'subscription':
+      return SUBSCRIPTION_RANK.get(row.subscription.state) ?? null
+    case 'process':
+      return row.process ? PROCESS_RANK[row.process] : null
+    case 'nps':
+      return row.nps?.nota ?? null
+  }
+}
+
+const byName = (a: DirectoryRow, b: DirectoryRow) => a.client.name.localeCompare(b.client.name, 'es')
+const byPriority = (a: DirectoryRow, b: DirectoryRow) => HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || b.signals.length - a.signals.length || byName(a, b)
+
+export function sortRows(rows: DirectoryRow[], sort: SortState = DEFAULT_SORT) {
+  const sign = sort.dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    if (sort.key === 'default') return byPriority(a, b)
+    if (sort.key === 'name') return sign * byName(a, b)
+    const left = sortValue(a, sort.key)
+    const right = sortValue(b, sort.key)
+    if (left === null || right === null) return left === right ? byName(a, b) : left === null ? 1 : -1
+    return sign * (left - right) || byName(a, b)
+  })
 }
