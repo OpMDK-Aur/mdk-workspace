@@ -125,15 +125,16 @@ describe('matchesFilters: etapas y onboarding no completado', () => {
     expect(matchesFilters(inStage('s3'), DEFAULT_FILTERS)).toBe(true)
   })
 
-  it('finalizado = NPO con fecha de cierre, sin importar la etapa del CRM', () => {
-    const finished: DirectoryRow = { ...inStage('s2'), onboardingFinished: true }
-    const notFinished: DirectoryRow = { ...inStage('s3'), onboardingFinished: false }
-    const completed = { ...DEFAULT_FILTERS, onboarding: 'completed' as const }
-    const notCompleted = { ...DEFAULT_FILTERS, onboarding: 'not_completed' as const }
-    expect(matchesFilters(finished, completed)).toBe(true)
-    expect(matchesFilters(notFinished, completed)).toBe(false)
-    expect(matchesFilters(notFinished, notCompleted)).toBe(true)
-    expect(matchesFilters(finished, notCompleted)).toBe(false)
+  it('filtra por estado de onboarding (VPO / NPO y cierre), sin importar la etapa del CRM', () => {
+    const finished: DirectoryRow = { ...inStage('s2'), onboardingStatus: 'finished' }
+    const inProgress: DirectoryRow = { ...inStage('s3'), onboardingStatus: 'in_onboarding' }
+    const unset: DirectoryRow = { ...row(), onboardingStatus: null }
+    const by = (onboardingStatus: typeof DEFAULT_FILTERS.onboardingStatus) => [finished, inProgress, unset].map((item) => matchesFilters(item, { ...DEFAULT_FILTERS, onboardingStatus }))
+    expect(by('all')).toEqual([true, true, true])
+    expect(by('finished')).toEqual([true, false, false])
+    expect(by('in_onboarding')).toEqual([false, true, false])
+    expect(by('no_onboarding')).toEqual([false, false, false])
+    expect(by('unset')).toEqual([false, false, true])
   })
 })
 
@@ -163,7 +164,7 @@ describe('sortRows', () => {
 
   it('filtra por estado de onboarding', () => {
     const enCurso = row({}, onboardingFor(match('s2', '2026-11-28T12:00:00Z'), STAGES, NOW))
-    const completo: DirectoryRow = { ...row({}, onboardingFor(match('s3', '2026-11-28T12:00:00Z'), STAGES, NOW)), onboardingFinished: true }
+    const completo = row({}, onboardingFor(match('s3', '2026-11-28T12:00:00Z'), STAGES, NOW))
     const sin = row()
     const by = (onboarding: typeof DEFAULT_FILTERS.onboarding) => [enCurso, completo, sin].map((item) => matchesFilters(item, { ...DEFAULT_FILTERS, onboarding }))
     expect(by('in')).toEqual([true, false, false])

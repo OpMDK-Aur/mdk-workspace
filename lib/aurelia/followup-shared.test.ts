@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { computeNps, emptyFollowup, isOnboardingFinished, latestSurvey, parseDateOnly, parseScore } from './followup-shared'
+import { computeNps, emptyFollowup, isOnboardingFinished, latestSurvey, onboardingStatusOf, parseDateOnly, parseScore } from './followup-shared'
 
-describe('isOnboardingFinished', () => {
-  it('exige NPO y fecha de cierre de onboarding', () => {
+describe('onboardingStatusOf', () => {
+  it('NPO sin cierre = en onboarding, NPO con cierre = finalizado, VPO = sin onboarding', () => {
     const base = emptyFollowup('c1')
+    expect(onboardingStatusOf({ ...base, procesoOnboarding: 'npo', cierreOnboarding: null })).toBe('in_onboarding')
+    expect(onboardingStatusOf({ ...base, procesoOnboarding: 'npo', cierreOnboarding: '2026-11-30' })).toBe('finished')
+    expect(onboardingStatusOf({ ...base, procesoOnboarding: 'vpo', cierreOnboarding: '2026-11-30' })).toBe('no_onboarding')
+    expect(onboardingStatusOf({ ...base, procesoOnboarding: 'vpo', cierreOnboarding: null })).toBe('no_onboarding')
+    expect(onboardingStatusOf({ ...base, procesoOnboarding: null, cierreOnboarding: '2026-11-30' })).toBeNull()
+    expect(onboardingStatusOf(undefined)).toBeNull()
     expect(isOnboardingFinished({ ...base, procesoOnboarding: 'npo', cierreOnboarding: '2026-11-30' })).toBe(true)
-    expect(isOnboardingFinished({ ...base, procesoOnboarding: 'vpo', cierreOnboarding: '2026-11-30' })).toBe(false)
-    expect(isOnboardingFinished({ ...base, procesoOnboarding: 'npo', cierreOnboarding: null })).toBe(false)
-    expect(isOnboardingFinished({ ...base, procesoOnboarding: null, cierreOnboarding: '2026-11-30' })).toBe(false)
-    expect(isOnboardingFinished(undefined)).toBe(false)
   })
 })
 

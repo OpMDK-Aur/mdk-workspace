@@ -27,9 +27,23 @@ export const ONBOARDING_PROCESSES = [
 export type OnboardingProcess = (typeof ONBOARDING_PROCESSES)[number]['id']
 export const isOnboardingProcess = (value: unknown): value is OnboardingProcess => value === 'vpo' || value === 'npo'
 export const onboardingProcessInfo = (process: OnboardingProcess) => ONBOARDING_PROCESSES.find((item) => item.id === process) ?? ONBOARDING_PROCESSES[0]
-/** Onboarding finalizado: cliente NPO con fecha de cierre de onboarding cargada. */
-export const isOnboardingFinished = (followup: Pick<OnboardingFollowup, 'procesoOnboarding' | 'cierreOnboarding'> | null | undefined) =>
-  followup?.procesoOnboarding === 'npo' && Boolean(followup.cierreOnboarding)
+export const ONBOARDING_STATUSES = [
+  { id: 'in_onboarding', label: 'En onboarding', description: 'NPO sin fecha de cierre' },
+  { id: 'finished', label: 'Onboarding finalizado', description: 'NPO con fecha de cierre' },
+  { id: 'no_onboarding', label: 'Sin onboarding', description: 'VPO' },
+] as const
+export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number]['id']
+export const onboardingStatusLabel = (status: OnboardingStatus) => ONBOARDING_STATUSES.find((item) => item.id === status)?.label ?? status
+
+type ProcessAndClose = Pick<OnboardingFollowup, 'procesoOnboarding' | 'cierreOnboarding'> | null | undefined
+
+/** NPO sin cierre = en onboarding; NPO con cierre = finalizado; VPO = sin onboarding; sin VPO / NPO = null. */
+export function onboardingStatusOf(followup: ProcessAndClose): OnboardingStatus | null {
+  if (followup?.procesoOnboarding === 'vpo') return 'no_onboarding'
+  if (followup?.procesoOnboarding === 'npo') return followup.cierreOnboarding ? 'finished' : 'in_onboarding'
+  return null
+}
+export const isOnboardingFinished = (followup: ProcessAndClose) => onboardingStatusOf(followup) === 'finished'
 export const PROCESS_MIGRATION_MESSAGE = 'Para marcar VPO / NPO falta correr scripts/aurelia-proceso-onboarding.sql.'
 
 export const SUBSCRIPTION_STATES = [

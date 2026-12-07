@@ -2,7 +2,7 @@ import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
 import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
 import { evaluateClient, healthOf, type ClientActivity, type ClientConfig, type ClientHealth, type ControllerAlert } from './controller-shared'
-import { SUBSCRIPTION_STATES, derivedSubscriptionState, isOnboardingFinished, latestSurvey, npsCategory, type NpsCategory, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
+import { SUBSCRIPTION_STATES, derivedSubscriptionState, latestSurvey, npsCategory, onboardingStatusOf, type NpsCategory, type OnboardingStatus, type OnboardingFollowup, type OnboardingProcess, type SubscriptionState, type Survey } from './followup-shared'
 
 export type SignalKey = 'channel' | 'agents' | 'errors' | 'waweb'
 export type ClientSignal = { key: SignalKey; count: number | null }
@@ -61,8 +61,8 @@ export type DirectoryRow = {
   nps: (Survey & { index: number }) | null
   /** VPO / NPO; null si todavía no se marcó. */
   process: OnboardingProcess | null
-  /** NPO con fecha de cierre de onboarding (ver `isOnboardingFinished`). */
-  onboardingFinished: boolean
+  /** Según VPO / NPO y la fecha de cierre (ver `onboardingStatusOf`); null = sin VPO / NPO. */
+  onboardingStatus: OnboardingStatus | null
   /** Estado de suscripción: el elegido por el equipo o, si no hay, el derivado de Aurelia. */
   subscription: { state: SubscriptionState; manual: boolean }
   /** Tareas del cliente que no llegaron a Resolución / Producción; null si no se cargaron. */
@@ -164,7 +164,7 @@ export function buildDirectoryRows({
       onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
       nps: latestSurvey(followup),
       process: followup?.procesoOnboarding ?? null,
-      onboardingFinished: isOnboardingFinished(followup),
+      onboardingStatus: onboardingStatusOf(followup),
       subscription: { state: followup?.estadoSuscripcion ?? derivedSubscriptionState(client.status), manual: Boolean(followup?.estadoSuscripcion) },
       pendingTasks: pendingTasks ? pendingTasks.get(client.id) ?? 0 : null,
       nextMeeting: meetingsByClient?.get(client.id)?.[0] ?? null,
@@ -182,7 +182,8 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
 export const isQuickView = (value: unknown): value is QuickView => QUICK_VIEWS.some((view) => view.id === value)
 
 export type StatusFilter = 'active' | 'churned' | 'all'
-export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'not_completed' | 'none' | 'vpo' | 'npo' | 'no_process'
+export type OnboardingFilter = 'all' | 'in' | 'out' | 'completed' | 'none' | 'vpo' | 'npo' | 'no_process'
+export type OnboardingStatusFilter = 'all' | OnboardingStatus | 'unset'
 export type ProcessFilter = 'all' | OnboardingProcess | 'none'
 export type NpsFilter = 'all' | NpsCategory | 'none'
 
@@ -193,6 +194,8 @@ export type DirectoryFilters = {
   subscription: SubscriptionState | 'all'
   /** Estado del cliente (el fijado a mano o el calculado por las alertas). */
   health: ClientHealth | 'all'
+  /** En onboarding / finalizado / sin onboarding, según VPO / NPO y la fecha de cierre. */
+  onboardingStatus: OnboardingStatusFilter
   process: ProcessFilter
   nps: NpsFilter
   onboarding: OnboardingFilter
@@ -214,6 +217,7 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
   status: 'active',
   subscription: 'all',
   health: 'all',
+  onboardingStatus: 'all',
   process: 'all',
   nps: 'all',
   onboarding: 'all',
@@ -232,6 +236,7 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
 /** Filtros de "Más filtros": los que se muestran como etiquetas removibles. */
 export const ADVANCED_FILTER_KEYS = [
   'health',
+  'onboardingStatus',
   'subscription',
   'nps',
   'onboarding',
@@ -279,8 +284,8 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
 
   if (filters.onboarding === 'in' && onboarding.state !== 'in_progress') return false
   if (filters.onboarding === 'out' && onboarding.state === 'in_progress') return false
-  if (filters.onboarding === 'completed' && !row.onboardingFinished) return false
-  if (filters.onboarding === 'not_completed' && row.onboardingFinished) return false
+  if (filters.onboarding === 'completed' && onboarding.state !== 'completed') return false
+  if (filters.onboardingStatus !== 'all' && row.onboardingStatus !== (filters.onboardingStatus === 'unset' ? null : filters.onboardingStatus)) return false
   if (filters.onboarding === 'none' && onboarding.state !== 'none') return false
   if (filters.onboarding === 'vpo' && row.process !== 'vpo') return false
   if (filters.onboarding === 'npo' && row.process !== 'npo') return false

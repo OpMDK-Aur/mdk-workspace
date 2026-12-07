@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { formatDate } from '@/lib/aurelia/metrics'
-import { ONBOARDING_PROCESSES, SUBSCRIPTION_STATES, subscriptionStateLabel } from '@/lib/aurelia/followup-shared'
+import { ONBOARDING_PROCESSES, ONBOARDING_STATUSES, SUBSCRIPTION_STATES, onboardingStatusLabel, subscriptionStateLabel } from '@/lib/aurelia/followup-shared'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import type { ClientHealth } from '@/lib/aurelia/controller-shared'
 import { StageMultiSelect, stagesSummary } from './stage-multi-select'
@@ -21,6 +21,7 @@ import {
   type DirectoryFilters,
   type NpsFilter,
   type OnboardingFilter,
+  type OnboardingStatusFilter,
   type ProcessFilter,
   type StatusFilter,
 } from '@/lib/aurelia/client-directory'
@@ -32,11 +33,9 @@ const HEALTH_DOT: Record<ClientHealth, string> = { critical: 'bg-status-rojo', w
 
 const ONBOARDING_OPTIONS: Array<{ value: OnboardingFilter; label: string } | 'separator'> = [
   { value: 'all', label: 'Todos' },
-  { value: 'in', label: 'En onboarding' },
-  { value: 'out', label: 'No están en onboarding' },
+  { value: 'in', label: 'Con oportunidad abierta' },
+  { value: 'out', label: 'Sin oportunidad abierta' },
   'separator',
-  { value: 'completed', label: 'Finalizado (NPO con cierre)' },
-  { value: 'not_completed', label: 'No finalizado' },
   { value: 'none', label: 'Sin oportunidad de onboarding' },
 ]
 
@@ -66,9 +65,11 @@ function appliedLabel(key: AdvancedFilterKey, filters: DirectoryFilters, stages:
       return `Suscripción: ${filters.subscription === 'all' ? 'todas' : subscriptionStateLabel(filters.subscription)}`
     case 'nps':
       return `NPS: ${NPS_OPTIONS.find((option) => option.value === filters.nps)?.label ?? 'todos'}`
+    case 'onboardingStatus':
+      return filters.onboardingStatus === 'all' ? 'Onboarding: todos' : filters.onboardingStatus === 'unset' ? 'Onboarding: sin definir' : onboardingStatusLabel(filters.onboardingStatus)
     case 'onboarding': {
       const option = ONBOARDING_OPTIONS.find((item) => item !== 'separator' && item.value === filters.onboarding)
-      return `Onboarding: ${option && option !== 'separator' ? option.label.toLowerCase() : filters.onboarding}`
+      return `CRM: ${option && option !== 'separator' ? option.label.toLowerCase() : filters.onboarding}`
     }
     case 'process':
       return filters.process === 'none' ? 'Sin VPO / NPO' : `Proceso: ${filters.process.toUpperCase()}`
@@ -191,6 +192,27 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
                 </SelectContent>
               </Select>
             </Field>
+            <Field label="Onboarding" htmlFor={`${id}-onboarding-status`}>
+              <Select value={filters.onboardingStatus} onValueChange={(value) => set('onboardingStatus', value as OnboardingStatusFilter)}>
+                <SelectTrigger id={`${id}-onboarding-status`} className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  <SelectSeparator />
+                  {ONBOARDING_STATUSES.map((status) => (
+                    <SelectItem key={status.id} value={status.id}>
+                      {status.label}
+                      <span className="text-muted-foreground">{`· ${status.description}`}</span>
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="unset">
+                    Sin definir
+                    <span className="text-muted-foreground">· sin VPO / NPO</span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
             <Field label="Estado de suscripción" htmlFor={`${id}-subscription`}>
               <Select value={filters.subscription} onValueChange={changeSubscription}>
                 <SelectTrigger id={`${id}-subscription`} className="h-9 w-full">
@@ -222,7 +244,7 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
           </Group>
 
           <Group title="Onboarding">
-            <Field label="Onboarding" htmlFor={`${id}-onboarding`}>
+            <Field label="Pipeline del CRM" htmlFor={`${id}-onboarding`}>
               <Select value={filters.onboarding} onValueChange={(value) => set('onboarding', value as OnboardingFilter)}>
                 <SelectTrigger id={`${id}-onboarding`} className="h-9 w-full">
                   <SelectValue />

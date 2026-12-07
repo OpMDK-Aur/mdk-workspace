@@ -1,55 +1,50 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { ONBOARDING_PROCESSES, isOnboardingFinished, onboardingProcessInfo, type OnboardingProcess } from '@/lib/aurelia/followup-shared'
+import { ONBOARDING_STATUSES, onboardingStatusOf, type OnboardingStatus } from '@/lib/aurelia/followup-shared'
 import { isInternalAccount, type AureliaClient } from '@/lib/aurelia/metrics'
 import { useAureliaFollowup } from './use-aurelia-followup'
 
-/** Sobre los clientes activos (sin cuentas internas), igual que el panel de Onboarding en Clientes. */
+/** Sobre los clientes activos (sin cuentas internas), con el mismo criterio que el filtro "Onboarding" de Clientes. */
 export function AureliaOnboardingKpis({ clients }: { clients: AureliaClient[] }) {
   const { data, isLoading } = useAureliaFollowup()
-  const [process, setProcess] = useState<ProcessFilter>('all')
 
   const counts = useMemo(() => {
     if (!data?.available) return null
     const followups = new Map(data.followups.map((followup) => [followup.clientId, followup]))
-    const active = clients.filter((client) => {
-      if (client.status !== 'active' || isInternalAccount(client)) return false
-      return process === 'all' || followups.get(client.id)?.procesoOnboarding === process
-    })
-    const finished = active.filter((client) => isOnboardingFinished(followups.get(client.id))).length
-    return { inProgress: active.length - finished, finished }
-  }, [data, clients, process])
+    const byStatus: Record<OnboardingStatus, number> = { in_onboarding: 0, finished: 0, no_onboarding: 0 }
+    let unset = 0
+    for (const client of clients) {
+      if (client.status !== 'active' || isInternalAccount(client)) continue
+      const status = onboardingStatusOf(followups.get(client.id))
+      if (status) byStatus[status] += 1
+      else unset += 1
+    }
+    return { byStatus, unset }
+  }, [data, clients])
 
   const hint = data && !data.available ? data.message : null
   const loading = isLoading && !data
-  const suffix = process === 'all' ? '' : ` · ${onboardingProcessInfo(process).label}`
 
   return (
     <section aria-label="Onboarding" className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Proceso</span>
-        <ToggleGroup type="single" size="sm" variant="outline" value={process} onValueChange={(value) => value && setProcess(value as ProcessFilter)} aria-label="Filtrar onboarding por proceso">
-          <ToggleGroupItem value="all" className="px-3 text-xs">Todos</ToggleGroupItem>
-          {ONBOARDING_PROCESSES.map((item) => (
-            <ToggleGroupItem key={item.id} value={item.id} className="px-3 text-xs" title={item.description}>{item.label}</ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6">
-        <OnboardingCard label={`En onboarding${suffix}`} value={counts?.inProgress} hint={hint ?? 'activos sin onboarding finalizado'} loading={loading} />
-        <OnboardingCard label={`Onboarding finalizado${suffix}`} value={counts?.finished} hint={hint ?? 'activos NPO con fecha de cierre'} loading={loading} />
+        {ONBOARDING_STATUSES.map((status) => (
+          <OnboardingCard key={status.id} label={status.label} value={counts?.byStatus[status.id]} hint={hint ?? `activos ${status.description}`} loading={loading} />
+        ))}
       </div>
+      {counts && counts.unset > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {`${counts.unset.toLocaleString('es-AR')} ${counts.unset === 1 ? 'cliente activo no tiene' : 'clientes activos no tienen'} VPO / NPO marcado y no ${counts.unset === 1 ? 'entra' : 'entran'} en ninguna tarjeta.`}
+        </p>
+      )}
     </section>
   )
 }
-
-type ProcessFilter = 'all' | OnboardingProcess
 
 function OnboardingCard({ label, value, hint, loading }: { label: string; value: number | undefined; hint: string; loading: boolean }) {
   return (
