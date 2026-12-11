@@ -7,11 +7,13 @@ import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import { groupByStage, isHiddenBoardStage, rowStageId, type DirectoryRow } from '@/lib/aurelia/client-directory'
 import { cn } from '@/lib/utils'
 import { OnboardingProcessBadge } from './onboarding-process'
-import { SubscriptionBadge } from './row-followup'
+import { NextMeeting, SubscriptionBadge } from './row-followup'
+import { ClientHealthControl } from './client-health-control'
+import type { ClientHealth } from '@/lib/aurelia/controller-shared'
 import { clientHref } from './client-directory-table'
 import { Assignee } from './assignee'
 
-const HEALTH_DOT = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', setup: 'bg-chart-3', ok: 'bg-status-verde' } as const
+const HEALTH_EDGE = { critical: 'border-l-status-rojo', warning: 'border-l-status-amarillo', setup: 'border-l-chart-3', ok: 'border-l-status-verde' } as const
 
 function daysLabel(days: number | null) {
   if (days === null) return null
@@ -19,14 +21,15 @@ function daysLabel(days: number | null) {
   return days === 1 ? '1 día en la etapa' : `${days} días en la etapa`
 }
 
-function BoardCard({ row, currency, configLoaded }: { row: DirectoryRow; currency: string; configLoaded: boolean }) {
+type HealthChange = (row: DirectoryRow, health: ClientHealth | null) => void
+
+function BoardCard({ row, currency, configLoaded, onHealthChange }: { row: DirectoryRow; currency: string; configLoaded: boolean; onHealthChange: HealthChange }) {
   const { client, onboarding } = row
   const known = row.manualHealth !== null || configLoaded
   const days = daysLabel(onboarding.daysInStage)
   return (
-    <li className="relative flex flex-col gap-1.5 rounded-lg border bg-card p-3 transition-colors hover:bg-muted/40">
+    <li className={cn('relative flex flex-col gap-1.5 rounded-lg border border-l-2 bg-card p-3 transition-colors hover:bg-muted/40', known ? HEALTH_EDGE[row.health] : 'border-l-border')}>
       <div className="flex items-center gap-2">
-        {known && <span className={cn('size-2 shrink-0 rounded-full', HEALTH_DOT[row.health])} aria-hidden="true" />}
         <Link
           href={clientHref(client.id)}
           className="truncate text-sm font-medium text-foreground after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
@@ -48,12 +51,16 @@ function BoardCard({ row, currency, configLoaded }: { row: DirectoryRow; currenc
           {onboarding.stalled ? `Trabado · ${days}` : days}
         </span>
       )}
+      <div className="relative z-10 flex min-w-0 flex-col gap-1.5 border-t pt-1.5">
+        {row.nextMeeting ? <NextMeeting meeting={row.nextMeeting} /> : <span className="text-xs text-muted-foreground">Sin reunión agendada</span>}
+        <ClientHealthControl row={row} configLoaded={configLoaded} onChange={onHealthChange} />
+      </div>
     </li>
   )
 }
 
 /** Clientes que pasan los filtros, en columnas por etapa del pipeline de onboarding del CRM. */
-export function ClientDirectoryBoard({ rows, stages, currency, configLoaded }: { rows: DirectoryRow[]; stages: OnboardingStage[]; currency: string; configLoaded: boolean }) {
+export function ClientDirectoryBoard({ rows, stages, currency, configLoaded, onHealthChange }: { rows: DirectoryRow[]; stages: OnboardingStage[]; currency: string; configLoaded: boolean; onHealthChange: HealthChange }) {
   const { columns, hidden } = useMemo(() => {
     const hiddenStages = stages.filter(isHiddenBoardStage)
     const hiddenIds = new Set(hiddenStages.map((stage) => stage.id))
@@ -93,7 +100,7 @@ export function ClientDirectoryBoard({ rows, stages, currency, configLoaded }: {
                   <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">Sin clientes</p>
                 ) : (
                   <ul className="flex max-h-[32rem] flex-col gap-2 overflow-y-auto">
-                    {column.rows.map((row) => <BoardCard key={row.client.id} row={row} currency={currency} configLoaded={configLoaded} />)}
+                    {column.rows.map((row) => <BoardCard key={row.client.id} row={row} currency={currency} configLoaded={configLoaded} onHealthChange={onHealthChange} />)}
                   </ul>
                 )}
               </li>

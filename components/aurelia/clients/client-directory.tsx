@@ -2,14 +2,10 @@
 
 import { useDeferredValue, useMemo, useState } from 'react'
 import { AlertTriangle, Columns3, LayoutGrid, List, Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { setClientHealth } from '@/app/actions/aurelia-followup'
-import { emptyFollowup, type OnboardingFollowup } from '@/lib/aurelia/followup-shared'
-import type { ClientHealth } from '@/lib/aurelia/controller-shared'
 import type { DirectoryRow } from '@/lib/aurelia/client-directory'
 import { cn } from '@/lib/utils'
-import { HEALTH_LABEL } from '../controller/controller-ui'
+import { useChangeClientHealth } from './use-change-health'
 import { useAureliaFollowup } from '../use-aurelia-followup'
 import { ClientDirectoryGrid } from './client-directory-grid'
 import { ClientDirectoryBoard } from './client-directory-board'
@@ -80,34 +76,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
     return upcomingMeetings(followupReady?.followups ?? [], argentinaDay(now) ?? '', extra, now)
   }, [followupReady, calendarReady, now])
 
-  const changeHealth = async (row: DirectoryRow, health: ClientHealth | null) => {
-    if (!followupReady) {
-      toast.error('Todavía se está cargando el seguimiento. Probá de nuevo en unos segundos.')
-      return
-    }
-    const at = new Date().toISOString()
-    const patch = (item: OnboardingFollowup) => ({ ...item, estadoManual: health, estadoManualAt: health ? at : null })
-    const exists = followupReady.followups.some((item) => item.clientId === row.client.id)
-    const optimistic = {
-      ...followupReady,
-      followups: exists
-        ? followupReady.followups.map((item) => (item.clientId === row.client.id ? patch(item) : item))
-        : [...followupReady.followups, patch(emptyFollowup(row.client.id, row.client.name))],
-    }
-    try {
-      await followup.mutate(
-        async () => {
-          const result = await setClientHealth({ clientId: row.client.id, clientName: row.client.name, health })
-          if (result.error) throw new Error(result.error)
-          return optimistic
-        },
-        { optimisticData: optimistic, rollbackOnError: true, revalidate: true },
-      )
-      toast.success(health ? `${row.client.name}: estado ${HEALTH_LABEL[health]}` : `${row.client.name}: estado automático`)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo cambiar el estado.')
-    }
-  }
+  const changeHealth = useChangeClientHealth()
 
   const stages = useMemo(() => (onboarding.available ? [...onboarding.stages].sort((a, b) => a.position - b.position) : []), [onboarding])
 
@@ -242,7 +211,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
       {layout === 'list' ? (
         <ClientDirectoryTable rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} sort={sort} onSort={setSort} />
       ) : layout === 'board' ? (
-        <ClientDirectoryBoard rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} />
+        <ClientDirectoryBoard rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} onHealthChange={rowActions.onHealthChange} />
       ) : (
         <ClientDirectoryGrid rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} />
       )}
