@@ -435,3 +435,21 @@ export function sortRows(rows: DirectoryRow[], sort: SortState = DEFAULT_SORT) {
     return sign * (left - right) || byName(a, b)
   })
 }
+
+export type StageColumn = { stage: OnboardingStage | null; rows: DirectoryRow[]; mrr: number }
+
+/**
+ * Columnas de la vista por etapa: una por etapa del pipeline de onboarding (en su orden) y, al final,
+ * "Sin etapa" para quienes no tienen oportunidad o están en una etapa que ya no existe. Mantiene el orden de `rows`.
+ */
+export function groupByStage(rows: DirectoryRow[], stages: OnboardingStage[]): StageColumn[] {
+  const columns: StageColumn[] = stages.map((stage) => ({ stage, rows: [], mrr: 0 }))
+  const byId = new Map(columns.map((column) => [column.stage?.id, column]))
+  const unstaged: StageColumn = { stage: null, rows: [], mrr: 0 }
+  for (const row of rows) {
+    const column = byId.get(row.onboarding.match?.stage?.id ?? row.onboarding.match?.stageId ?? undefined) ?? unstaged
+    column.rows.push(row)
+    column.mrr += row.client.mrr
+  }
+  return [...columns, unstaged]
+}

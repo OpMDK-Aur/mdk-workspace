@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveCalendarPeriod, type AureliaClient } from './metrics'
 import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
-import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
+import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, groupByStage, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
 import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime()
@@ -217,6 +217,17 @@ describe('directorySummary y churnSummary', () => {
     })
     const summary = churnSummary([requesting('2026-12-28'), requesting('2026-12-15', 'churned', '2026-11-20T12:00:00Z'), requesting('2027-01-05')], range, now)
     expect(summary.withOnboarding).toEqual({ count: 2, mrr: 160, requested: 2, requestedMrr: 160 })
+  })
+})
+
+describe('groupByStage', () => {
+  it('arma una columna por etapa en orden, más "Sin etapa", y suma el MRR', () => {
+    const inStage = (stageId: string, mrr: number) => row({ mrr }, onboardingFor(match(stageId, '2026-11-28T12:00:00Z'), STAGES, NOW))
+    const columns = groupByStage([inStage('s2', 100), inStage('s1', 50), row({ mrr: 30 }), inStage('s2', 20), inStage('borrada', 10)], STAGES)
+    expect(columns.map((column) => column.stage?.id ?? null)).toEqual([...STAGES.map((stage) => stage.id), null])
+    expect(columns.map((column) => column.rows.length)).toEqual([...STAGES.map((stage) => (stage.id === 's1' ? 1 : stage.id === 's2' ? 2 : 0)), 2])
+    expect(columns.find((column) => column.stage?.id === 's2')?.mrr).toBe(120)
+    expect(columns.at(-1)?.mrr).toBe(40)
   })
 })
 
