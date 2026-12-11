@@ -16,6 +16,8 @@ export type OnboardingOpportunity = {
   /** Estado de la oportunidad en el CRM (open, won, lost, abandoned...). */
   status: string | null
   contact: { id: string | null; name: string | null; email: string | null; phone: string | null }
+  /** Usuario del CRM asignado a la oportunidad (`assigned_user`); name null si no se pudo resolver. */
+  assignee: { id: string; name: string | null } | null
 }
 
 const STATUS_LABELS: Record<string, string> = { open: 'Abierta', won: 'Ganada', lost: 'Perdida', abandoned: 'Abandonada' }

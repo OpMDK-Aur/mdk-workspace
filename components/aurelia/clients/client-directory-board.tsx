@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { OnboardingProcessBadge } from './onboarding-process'
 import { SubscriptionBadge } from './row-followup'
 import { clientHref } from './client-directory-table'
+import { Assignee } from './assignee'
 
 const HEALTH_DOT = { critical: 'bg-status-rojo', warning: 'bg-status-amarillo', setup: 'bg-chart-3', ok: 'bg-status-verde' } as const
 
@@ -37,6 +38,7 @@ function BoardCard({ row, currency, configLoaded }: { row: DirectoryRow; currenc
         {client.planName ?? 'Sin plan'}
         {client.planMonthlyPrice ? ` · ${formatMoney(client.planMonthlyPrice, currency)} / mes` : ''}
       </span>
+      <Assignee row={row} />
       <div className="flex flex-wrap items-center gap-1.5">
         <OnboardingProcessBadge process={row.process} />
         <SubscriptionBadge subscription={row.subscription} />

@@ -11,6 +11,7 @@ const client = (overrides: Partial<AureliaClient> & Pick<AureliaClient, 'id' | '
 const opportunity = (overrides: Partial<OnboardingOpportunity> & Pick<OnboardingOpportunity, 'id' | 'title'>): OnboardingOpportunity => ({
   stageId: 's1', stageAt: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
   contact: { id: null, name: null, email: null, phone: null },
+  assignee: null,
   ...overrides,
 })
 

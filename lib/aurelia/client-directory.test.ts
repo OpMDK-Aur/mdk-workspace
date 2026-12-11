@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveCalendarPeriod, type AureliaClient } from './metrics'
 import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
-import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, groupByStage, isHiddenBoardStage, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
+import { DEFAULT_FILTERS, UNASSIGNED, assigneeOf, assigneeOptions, buildDirectoryRows, churnSummary, directorySummary, groupByStage, isHiddenBoardStage, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
 import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime()
@@ -41,6 +41,7 @@ const match = (stageId: string, stageAt: string): OnboardingMatch => ({
   updatedAt: null,
   status: null,
   contact: { id: null, name: null, email: null, phone: null },
+  assignee: null,
   stage: STAGES.find((stage) => stage.id === stageId) ?? null,
   matchedBy: 'name',
 })
@@ -217,6 +218,48 @@ describe('directorySummary y churnSummary', () => {
     })
     const summary = churnSummary([requesting('2026-12-28'), requesting('2026-12-15', 'churned', '2026-11-20T12:00:00Z'), requesting('2027-01-05')], range, now)
     expect(summary.withOnboarding).toEqual({ count: 2, mrr: 160, requested: 2, requestedMrr: 160 })
+  })
+})
+
+describe('responsable de onboarding', () => {
+  const assignedTo = (assignee: { id: string; name: string | null } | null) =>
+    row({}, onboardingFor({ ...match('s1', '2026-11-28T12:00:00Z'), assignee }, STAGES, NOW))
+  const aye = assignedTo({ id: 'u1', name: 'Aye' })
+  const dalmira = assignedTo({ id: 'u2', name: 'Dalmira' })
+  const nobody = assignedTo(null)
+
+  it('lista los responsables presentes, ordenados, más "Sin asignar"', () => {
+    expect(assigneeOptions([dalmira, aye, nobody, row()]).map((option) => option.label)).toEqual(['Aye', 'Dalmira', 'Sin asignar'])
+  })
+
+  it('filtra por uno o varios responsables y por sin asignar', () => {
+    const only = (assignees: string[]) => [aye, dalmira, nobody, row()].filter((item) => matchesFilters(item, { ...DEFAULT_FILTERS, assignees }))
+    expect(only(['Aye'])).toEqual([aye])
+    expect(only(['Aye', 'Dalmira'])).toEqual([aye, dalmira])
+    expect(only([UNASSIGNED])).toHaveLength(2)
+  })
+
+  it('sin nombre resuelto muestra el id del usuario', () => {
+    expect(assigneeOf(assignedTo({ id: 'abcdef123', name: null }))).toBe('Usuario abcdef')
+  })
+})
+
+describe('responsable de la oportunidad', () => {
+  const assigned = (assignee: OnboardingMatch['assignee']) => row({}, onboardingFor({ ...match('s1', '2026-11-28T12:00:00Z'), assignee }, STAGES, NOW))
+
+  it('filtra por responsable o por sin asignar, y arma las opciones', () => {
+    const aye = assigned({ id: 'u1', name: 'Aye' })
+    const dalmira = assigned({ id: 'u2', name: 'Dalmira' })
+    const nobody = assigned(null)
+    expect(matchesFilters(aye, { ...DEFAULT_FILTERS, assignees: ['Aye'] })).toBe(true)
+    expect(matchesFilters(dalmira, { ...DEFAULT_FILTERS, assignees: ['Aye'] })).toBe(false)
+    expect(matchesFilters(nobody, { ...DEFAULT_FILTERS, assignees: [UNASSIGNED] })).toBe(true)
+    expect(matchesFilters(row(), { ...DEFAULT_FILTERS, assignees: [UNASSIGNED] })).toBe(true)
+    expect(assigneeOptions([dalmira, aye, nobody]).map((option) => option.label)).toEqual(['Aye', 'Dalmira', 'Sin asignar'])
+  })
+
+  it('si no se resolvió el nombre usa el id del usuario', () => {
+    expect(assigneeOf(assigned({ id: 'abcdef123', name: null }))).toBe('Usuario abcdef')
   })
 })
 

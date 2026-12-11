@@ -291,6 +291,20 @@ export type DirectoryFilters = {
   churnedTo: string
   /** Etapas de onboarding elegidas; vacío = todas. */
   stageIds: string[]
+  /** Responsables elegidos (nombre, o `UNASSIGNED` para sin asignar); vacío = todos. */
+  assignees: string[]
+}
+
+export const UNASSIGNED = '__sin_asignar__'
+/** Responsable de la oportunidad de onboarding; si el nombre no se resolvió, el id del usuario. */
+export const assigneeOf = (row: Pick<DirectoryRow, 'onboarding'>) => {
+  const assignee = row.onboarding.match?.assignee
+  return assignee ? assignee.name ?? `Usuario ${assignee.id.slice(0, 6)}` : null
+}
+/** Responsables presentes en las filas, ordenados, para las opciones del filtro. */
+export const assigneeOptions = (rows: DirectoryRow[]) => {
+  const names = [...new Set(rows.map(assigneeOf).filter((name): name is string => Boolean(name)))].sort((a, b) => a.localeCompare(b, 'es'))
+  return [...names.map((name) => ({ id: name, label: name })), { id: UNASSIGNED, label: 'Sin asignar' }]
 }
 
 export const DEFAULT_FILTERS: DirectoryFilters = {
@@ -312,6 +326,7 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
   churnedFrom: '',
   churnedTo: '',
   stageIds: [],
+  assignees: [],
 }
 
 /** Filtros de "Más filtros": los que se muestran como etiquetas removibles. */
@@ -322,6 +337,7 @@ export const ADVANCED_FILTER_KEYS = [
   'nps',
   'onboarding',
   'process',
+  'assignees',
   'stageIds',
   'minAmount',
   'maxAmount',
@@ -372,6 +388,7 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.onboarding === 'npo' && row.process !== 'npo') return false
   if (filters.onboarding === 'no_process' && row.process !== null) return false
   if (filters.stageIds.length > 0 && !filters.stageIds.includes(onboarding.match?.stage?.id ?? '')) return false
+  if (filters.assignees.length > 0 && !filters.assignees.includes(assigneeOf(row) ?? UNASSIGNED)) return false
 
   const min = toAmount(filters.minAmount)
   const max = toAmount(filters.maxAmount)

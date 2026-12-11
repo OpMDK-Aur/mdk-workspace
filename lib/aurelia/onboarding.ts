@@ -32,7 +32,29 @@ const STAGE_ORDER_KEYS = ['position', 'order', 'sort_order', 'order_index', 'ind
 
 // Columnas que se leen de cada tabla. Como los nombres no están documentados,
 // se lee una fila de muestra y se piden solo las candidatas que existen.
-const OPPORTUNITY_COLUMNS = ['id', 'contact_id', 'title', 'name', ...STAGE_KEYS, 'status', 'stage_at', 'stage_changed_at', 'created_at', 'updated_at']
+const ASSIGNEE_KEYS = ['assigned_user', 'assigned_to', 'assigned_user_id']
+const OPPORTUNITY_COLUMNS = ['id', 'contact_id', 'title', 'name', ...STAGE_KEYS, ...ASSIGNEE_KEYS, 'status', 'stage_at', 'stage_changed_at', 'created_at', 'updated_at']
+const USER_BATCH = 200
+
+type CrmClient = ReturnType<typeof createCrmClient>
+
+/** Nombres de los usuarios del CRM. Si falla, el onboarding se muestra igual sin nombres de responsable. */
+async function loadUserNames(crm: CrmClient, ids: string[]) {
+  const names = new Map<string, string>()
+  try {
+    for (let index = 0; index < ids.length; index += USER_BATCH) {
+      const { data, error } = await crm.from('users').select('id,name').in('id', ids.slice(index, index + USER_BATCH))
+      if (error) throw new Error(error.message)
+      for (const row of (data ?? []) as Row[]) {
+        const name = text(row, ['name'])
+        if (name) names.set(String(row.id), name)
+      }
+    }
+  } catch (error) {
+    console.error('[Aurelia] No se pudieron leer los responsables de onboarding (users):', error)
+  }
+  return names
+}
 const CONTACT_COLUMNS = ['id', 'name', 'full_name', 'email', 'email_address', 'phone', 'phone_number', 'whatsapp', 'mobile']
 
 const existingColumns = (sample: Row, candidates: string[]) => candidates.filter((column) => column in sample).join(',')
@@ -48,7 +70,7 @@ export function getAureliaOnboarding(): Promise<AureliaOnboardingData> {
  * y el contacto asociado. Solo lee ese pipeline y los contactos que usa.
  */
 async function loadAureliaOnboarding(): Promise<AureliaOnboardingData> {
-  let crm: ReturnType<typeof createCrmClient>
+  let crm: CrmClient
   try {
     // Con la key de servidor se ven todas las oportunidades (también perdidas o
     // ganadas), que la key pública puede no devolver. Si no está, se usa la pública.
@@ -103,10 +125,16 @@ async function loadAureliaOnboarding(): Promise<AureliaOnboardingData> {
       }, (map) => map.size)
     }
 
+    const assigneeKey = ASSIGNEE_KEYS.find((key) => opportunityRows.some((row) => row[key]))
+    const assigneeIds = assigneeKey ? [...new Set(opportunityRows.map((row) => text(row, [assigneeKey])).filter((id): id is string => Boolean(id)))] : []
+    const userNames = assigneeIds.length ? await timed('users (onboarding)', () => loadUserNames(crm, assigneeIds), (map) => map.size) : new Map<string, string>()
+
     const opportunities: OnboardingOpportunity[] = opportunityRows.map((row) => {
       const contactId = text(row, ['contact_id'])
       const contact = contactId ? contactsById.get(contactId) : undefined
+      const assigneeId = assigneeKey ? text(row, [assigneeKey]) : null
       return {
+        assignee: assigneeId ? { id: assigneeId, name: userNames.get(assigneeId) ?? null } : null,
         id: String(row.id),
         title: text(row, ['title', 'name']) ?? 'Oportunidad sin título',
         stageId: stageKey ? text(row, [stageKey]) : null,

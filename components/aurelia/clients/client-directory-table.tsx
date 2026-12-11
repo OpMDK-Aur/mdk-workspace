@@ -16,6 +16,7 @@ import { OnboardingProcessBadge } from './onboarding-process'
 import { RowFollowup, SubscriptionBadge } from './row-followup'
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
+import { Assignee } from './assignee'
 
 export const clientHref = (id: string) => `/dashboard/aurelia/clientes/${encodeURIComponent(id)}`
 
@@ -77,6 +78,7 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
                       <span className="font-medium text-foreground">{client.name}</span>
                       <span className="truncate text-xs text-muted-foreground">{client.email ?? 'Sin email'}</span>
                     </Link>
+                    <Assignee row={row} className="mt-1 flex" />
                     <SubscriptionBadge subscription={row.subscription} className="mt-1" />
                   </TableCell>
                   <TableCell onClick={(event) => event.stopPropagation()}>

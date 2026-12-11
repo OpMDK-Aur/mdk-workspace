@@ -27,7 +27,7 @@ import { CalendarSyncStatus } from './calendar-sync-status'
 import { DirectorySummaryCards, ChurnCards } from './client-directory-summary'
 import { resolveCalendarPeriod, type PeriodKey } from '@/lib/aurelia/metrics'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
-import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, buildDirectoryRows, churnSummary, directorySummary, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
+import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, assigneeOptions, buildDirectoryRows, churnSummary, directorySummary, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
 import { SortSelect } from './directory-sort'
 import { ControllerSourceErrors } from '../controller/controller-sources-notice'
 import { ClientDirectoryFilters } from './client-directory-filters'
@@ -128,6 +128,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
     [dataset.clients, onboarding, configReady, analysis.ready, followupByClient, pendingTasks, meetingsByClient],
   )
 
+  const assignees = useMemo(() => assigneeOptions(rows), [rows])
   const filtered = useMemo(() => rows.filter((row) => matchesFilters(row, deferredFilters)), [rows, deferredFilters])
   const summary = useMemo(() => directorySummary(filtered), [filtered])
   const churn = useMemo(() => {
@@ -187,7 +188,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         <MessageAnalysisControl analysis={analysis} compact />
       </div>
 
-      <ClientDirectoryFilters filters={filters} onChange={setFilters} stages={stages} currency={dataset.currency} open={moreOpen} onOpenChange={setMoreOpen} />
+      <ClientDirectoryFilters filters={filters} onChange={setFilters} stages={stages} assignees={assignees} currency={dataset.currency} open={moreOpen} onOpenChange={setMoreOpen} />
 
       {(loading?.config || loading?.onboarding) && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
