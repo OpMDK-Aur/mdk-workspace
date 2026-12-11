@@ -1,17 +1,16 @@
 'use client'
 
 import { useDeferredValue, useMemo, useState } from 'react'
-import { AlertTriangle, LayoutGrid, List, Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { AlertTriangle, Columns3, LayoutGrid, List, Loader2 } from 'lucide-react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { setClientHealth } from '@/app/actions/aurelia-followup'
-import { emptyFollowup, type OnboardingFollowup } from '@/lib/aurelia/followup-shared'
-import type { ClientHealth } from '@/lib/aurelia/controller-shared'
 import type { DirectoryRow } from '@/lib/aurelia/client-directory'
 import { cn } from '@/lib/utils'
-import { HEALTH_LABEL } from '../controller/controller-ui'
+import { useChangeClientHealth } from './use-change-health'
 import { useAureliaFollowup } from '../use-aurelia-followup'
 import { ClientDirectoryGrid } from './client-directory-grid'
+import { ClientDirectoryBoard } from './client-directory-board'
+
+type Layout = 'list' | 'grid' | 'board'
 import type { RowActions } from './client-directory-table'
 import type { AureliaDataset } from '@/lib/aurelia/metrics'
 import type { AureliaOnboardingData } from '@/lib/aurelia/onboarding-shared'
@@ -24,7 +23,7 @@ import { CalendarSyncStatus } from './calendar-sync-status'
 import { DirectorySummaryCards, ChurnCards } from './client-directory-summary'
 import { resolveCalendarPeriod, type PeriodKey } from '@/lib/aurelia/metrics'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
-import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, buildDirectoryRows, churnSummary, directorySummary, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
+import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, assigneeOptions, buildDirectoryRows, churnSummary, directorySummary, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
 import { SortSelect } from './directory-sort'
 import { ControllerSourceErrors } from '../controller/controller-sources-notice'
 import { ClientDirectoryFilters } from './client-directory-filters'
@@ -52,7 +51,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const [customRange, setCustomRange] = useState(() => ({ from: todayInArgentina().slice(0, 8) + '01', to: todayInArgentina() }))
   const [moreOpen, setMoreOpen] = useState(false)
   const deferredFilters = useDeferredValue(filters)
-  const [layout, setLayout] = useState<'list' | 'grid'>('list')
+  const [layout, setLayout] = useState<Layout>('board')
   const analysis = useMessageAnalysis()
   const followup = useAureliaFollowup()
   const configReady = 'byClient' in config ? config : null
@@ -77,34 +76,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
     return upcomingMeetings(followupReady?.followups ?? [], argentinaDay(now) ?? '', extra, now)
   }, [followupReady, calendarReady, now])
 
-  const changeHealth = async (row: DirectoryRow, health: ClientHealth | null) => {
-    if (!followupReady) {
-      toast.error('Todavía se está cargando el seguimiento. Probá de nuevo en unos segundos.')
-      return
-    }
-    const at = new Date().toISOString()
-    const patch = (item: OnboardingFollowup) => ({ ...item, estadoManual: health, estadoManualAt: health ? at : null })
-    const exists = followupReady.followups.some((item) => item.clientId === row.client.id)
-    const optimistic = {
-      ...followupReady,
-      followups: exists
-        ? followupReady.followups.map((item) => (item.clientId === row.client.id ? patch(item) : item))
-        : [...followupReady.followups, patch(emptyFollowup(row.client.id, row.client.name))],
-    }
-    try {
-      await followup.mutate(
-        async () => {
-          const result = await setClientHealth({ clientId: row.client.id, clientName: row.client.name, health })
-          if (result.error) throw new Error(result.error)
-          return optimistic
-        },
-        { optimisticData: optimistic, rollbackOnError: true, revalidate: true },
-      )
-      toast.success(health ? `${row.client.name}: estado ${HEALTH_LABEL[health]}` : `${row.client.name}: estado automático`)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo cambiar el estado.')
-    }
-  }
+  const changeHealth = useChangeClientHealth()
 
   const stages = useMemo(() => (onboarding.available ? [...onboarding.stages].sort((a, b) => a.position - b.position) : []), [onboarding])
 
@@ -125,6 +97,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
     [dataset.clients, onboarding, configReady, analysis.ready, followupByClient, pendingTasks, meetingsByClient],
   )
 
+  const assignees = useMemo(() => assigneeOptions(rows), [rows])
   const filtered = useMemo(() => rows.filter((row) => matchesFilters(row, deferredFilters)), [rows, deferredFilters])
   const summary = useMemo(() => directorySummary(filtered), [filtered])
   const churn = useMemo(() => {
@@ -184,7 +157,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         <MessageAnalysisControl analysis={analysis} compact />
       </div>
 
-      <ClientDirectoryFilters filters={filters} onChange={setFilters} stages={stages} currency={dataset.currency} open={moreOpen} onOpenChange={setMoreOpen} />
+      <ClientDirectoryFilters filters={filters} onChange={setFilters} stages={stages} assignees={assignees} currency={dataset.currency} open={moreOpen} onOpenChange={setMoreOpen} />
 
       {(loading?.config || loading?.onboarding) && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
@@ -216,9 +189,12 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
             variant="outline"
             size="sm"
             value={layout}
-            onValueChange={(value) => value && setLayout(value as 'list' | 'grid')}
+            onValueChange={(value) => value && setLayout(value as Layout)}
             aria-label="Forma de ver los clientes"
           >
+            <ToggleGroupItem value="board" aria-label="Vista por etapa de onboarding" title="Por etapa">
+              <Columns3 className="size-4" aria-hidden="true" />
+            </ToggleGroupItem>
             <ToggleGroupItem value="list" aria-label="Vista de lista" title="Lista">
               <List className="size-4" aria-hidden="true" />
             </ToggleGroupItem>
@@ -229,8 +205,13 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         </div>
       </div>
 
+      {layout === 'board' && !onboarding.available && !loading?.onboarding && (
+        <p className="text-xs text-muted-foreground">Sin datos de onboarding del CRM: todos los clientes quedan en &quot;Sin etapa&quot;.</p>
+      )}
       {layout === 'list' ? (
         <ClientDirectoryTable rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} sort={sort} onSort={setSort} />
+      ) : layout === 'board' ? (
+        <ClientDirectoryBoard rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} onHealthChange={rowActions.onHealthChange} />
       ) : (
         <ClientDirectoryGrid rows={visible} stages={stages} currency={dataset.currency} configLoaded={Boolean(configReady)} actions={rowActions} />
       )}
