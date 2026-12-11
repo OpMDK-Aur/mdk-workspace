@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Search, Video } from 'lucide-react'
+import { CalendarDays, CalendarX, ChevronLeft, ChevronRight, Search, Video } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -12,13 +12,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 import type { AureliaClient } from '@/lib/aurelia/metrics'
 import { argentinaDay, buildCalendarEvents, monthGrid, type CalendarEvent } from '@/lib/aurelia/calendar'
-import { meetingTime, type AureliaCalendarMeeting, type UnlinkedCalendarMeeting } from '@/lib/aurelia/calendar-meetings'
+import { meetingTime, type AureliaCalendarMeeting, type CalendarSource, type UnlinkedCalendarMeeting } from '@/lib/aurelia/calendar-meetings'
+import { MultiSelect } from './stage-multi-select'
 import { useAureliaCalendar } from '../use-aurelia-calendar'
 import { CalendarSyncStatus } from './calendar-sync-status'
 import { clientHref } from './client-directory-table'
 
 const EMPTY_MEETINGS: AureliaCalendarMeeting[] = []
 const EMPTY_UNLINKED: UnlinkedCalendarMeeting[] = []
+const EMPTY_SOURCES: CalendarSource[] = []
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const MAX_PER_DAY = 3
 
@@ -59,34 +61,55 @@ function MeetingChip({ event }: { event: CalendarEvent }) {
   )
 }
 
+/** Reuniones de los calendarios elegidos; sin selección, de todos. */
+const inCalendars = <T extends { calendarIds?: string[] }>(meetings: T[], selected: string[]) =>
+  selected.length === 0 ? meetings : meetings.filter((meeting) => (meeting.calendarIds ?? []).some((id) => selected.includes(id)))
+
+/** Nombres de los calendarios donde está la reunión, "Dalmira y Erika". */
+const calendarNames = (event: CalendarEvent, names: Map<string, string>) => {
+  const list = (event.calendarIds ?? []).map((id) => names.get(id)).filter((name): name is string => Boolean(name))
+  return list.length > 1 ? `${list.slice(0, -1).join(', ')} y ${list.at(-1)}` : list[0] ?? null
+}
+
 /** Lista de reuniones de un día con el botón para entrar y el link a la ficha. */
-function DayMeetingList({ events }: { events: CalendarEvent[] }) {
+function DayMeetingList({ events, calendarNameById }: { events: CalendarEvent[]; calendarNameById: Map<string, string> }) {
+  const showCalendars = calendarNameById.size > 1
   return (
     <ul className="flex flex-col gap-2">
-      {events.map((event, index) => (
-        <li key={meetingKey(event, index)} className="flex items-center gap-3">
-          <span className="w-11 shrink-0 text-sm font-semibold tabular-nums text-foreground">{event.time}</span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm text-foreground">{event.detail ?? 'Reunión'}</span>
-            {event.clientId ? (
-              <Link href={clientHref(event.clientId)} className="w-fit truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
-                {event.clientName}
-              </Link>
-            ) : (
-              <span className="text-xs italic text-muted-foreground">Sin cliente vinculado</span>
+      {events.map((event, index) => {
+        const calendars = showCalendars ? calendarNames(event, calendarNameById) : null
+        return (
+          <li key={meetingKey(event, index)} className="flex items-center gap-3">
+            <span className="w-11 shrink-0 text-sm font-semibold tabular-nums text-foreground">{event.time}</span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm text-foreground">{event.detail ?? 'Reunión'}</span>
+              {event.clientId ? (
+                <Link href={clientHref(event.clientId)} className="w-fit truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
+                  {event.clientName}
+                </Link>
+              ) : (
+                <span className="text-xs italic text-muted-foreground">Sin cliente vinculado</span>
+              )}
+              {calendars && (
+                <span className="inline-flex items-center gap-1 truncate text-xs text-muted-foreground">
+                  <CalendarDays className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="sr-only">Calendario:</span>
+                  {calendars}
+                </span>
+              )}
+            </div>
+            {event.url && (
+              <Button asChild size="sm" className="h-8 shrink-0 gap-1.5">
+                <a href={event.url} target="_blank" rel="noopener noreferrer">
+                  <Video className="size-4" aria-hidden="true" />
+                  Entrar
+                  <span className="sr-only">{`a ${event.detail ?? 'la reunión'} (se abre en otra pestaña)`}</span>
+                </a>
+              </Button>
             )}
-          </div>
-          {event.url && (
-            <Button asChild size="sm" className="h-8 shrink-0 gap-1.5">
-              <a href={event.url} target="_blank" rel="noopener noreferrer">
-                <Video className="size-4" aria-hidden="true" />
-                Entrar
-                <span className="sr-only">{`a ${event.detail ?? 'la reunión'} (se abre en otra pestaña)`}</span>
-              </a>
-            </Button>
-          )}
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -146,13 +169,21 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
   const today = argentinaDay(new Date().toISOString()) ?? ''
   const [cursor, setCursor] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) - 1 }))
 
-  const meetings = calendar.data?.available ? calendar.data.meetings : EMPTY_MEETINGS
-  const unlinked = calendar.data?.available ? calendar.data.unlinked ?? EMPTY_UNLINKED : EMPTY_UNLINKED
+  const sources = calendar.data?.available ? calendar.data.calendars ?? EMPTY_SOURCES : EMPTY_SOURCES
+  const calendarNameById = useMemo(() => new Map(sources.map((source) => [source.id, source.name])), [sources])
+  const calendarOptions = useMemo(() => sources.map((source) => ({ id: source.id, label: source.own ? `${source.name} (vos)` : source.name })), [sources])
+  const unreadable = sources.filter((source) => source.status !== 'ok')
+  const [selectedCalendars, setSelectedCalendars] = useState<string[]>([])
+
+  const allMeetings = calendar.data?.available ? calendar.data.meetings : EMPTY_MEETINGS
+  const allUnlinked = calendar.data?.available ? calendar.data.unlinked ?? EMPTY_UNLINKED : EMPTY_UNLINKED
+  const meetings = useMemo(() => inCalendars(allMeetings, selectedCalendars), [allMeetings, selectedCalendars])
+  const unlinked = useMemo(() => inCalendars(allUnlinked, selectedCalendars), [allUnlinked, selectedCalendars])
   const events = useMemo(() => {
     const linked = buildCalendarEvents(clients, [], meetings).filter((event) => event.type === 'calendario')
     const loose: CalendarEvent[] = unlinked.flatMap((meeting) => {
       const day = argentinaDay(meeting.start)
-      return day ? [{ day, type: 'calendario' as const, clientId: '', clientName: meeting.title, detail: meeting.title, time: meetingTime(meeting.start), url: meeting.meetUrl ?? meeting.calendarUrl }] : []
+      return day ? [{ day, type: 'calendario' as const, clientId: '', clientName: meeting.title, detail: meeting.title, time: meetingTime(meeting.start), url: meeting.meetUrl ?? meeting.calendarUrl, calendarIds: meeting.calendarIds }] : []
     })
     return [...linked, ...loose].sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? ''))
   }, [clients, meetings, unlinked])
@@ -208,6 +239,11 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {calendarOptions.length > 1 && (
+            <div className="w-full sm:w-52">
+              <MultiSelect options={calendarOptions} selected={selectedCalendars} onChange={setSelectedCalendars} all="Todos los calendarios" plural="calendarios" label="Calendarios" />
+            </div>
+          )}
           <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -222,6 +258,13 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
           <CalendarSyncStatus data={calendar.data} loading={calendar.isLoading} validating={calendar.isValidating} onRefresh={() => calendar.mutate()} />
         </div>
       </div>
+
+      {unreadable.length > 0 && (
+        <p className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive" role="status">
+          <CalendarX className="mt-px size-4 shrink-0" aria-hidden="true" />
+          {unreadable.map((source) => (source.status === 'reconnect' ? `${source.name}: Google pidió volver a conectar el calendario en Conectores.` : `${source.name}: no se pudo leer el calendario.`)).join(' ')}
+        </p>
+      )}
 
       {searchTerm && <MeetingSearchResults events={shownEvents} today={today} onGoTo={goToDay} />}
 
@@ -256,7 +299,7 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
                       </PopoverTrigger>
                       <PopoverContent className="w-80" align="start">
                         <p className="mb-3 text-sm font-semibold capitalize text-foreground">{dayTitle(day)}</p>
-                        <DayMeetingList events={dayEvents} />
+                        <DayMeetingList events={dayEvents} calendarNameById={calendarNameById} />
                       </PopoverContent>
                     </Popover>
                   )}
@@ -275,7 +318,7 @@ export function ClientCalendar({ clients }: { clients: AureliaClient[] }) {
             <Card key={day} className="gap-0 py-0">
               <CardContent className="flex flex-col gap-3 p-3">
                 <p className={cn('text-sm font-semibold capitalize', day === today ? 'text-primary' : 'text-foreground')}>{dayTitle(day)}</p>
-                <DayMeetingList events={byDay.get(day) ?? []} />
+                <DayMeetingList events={byDay.get(day) ?? []} calendarNameById={calendarNameById} />
               </CardContent>
             </Card>
           ))

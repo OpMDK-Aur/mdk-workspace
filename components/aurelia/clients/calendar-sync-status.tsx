@@ -8,10 +8,15 @@ import { cn } from '@/lib/utils'
 
 const timeFormatter = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 
-/** Estado del Google Calendar conectado: cuántas reuniones con clientes trajo, o cómo conectarlo. */
+const calendarsLabel = (data: Extract<AureliaCalendarData, { available: true }>) => {
+  const names = (data.calendars ?? []).filter((calendar) => calendar.status === 'ok').map((calendar) => calendar.name)
+  return names.length ? `los calendarios de ${names.join(', ')}` : 'los calendarios del equipo'
+}
+
+/** Estado de los Google Calendar del equipo: cuántas reuniones con clientes trajeron, o cómo conectarlos. */
 export function CalendarSyncStatus({ data, loading, validating, onRefresh }: { data: AureliaCalendarData | undefined; loading: boolean; validating: boolean; onRefresh: () => void }) {
   if (loading && !data) {
-    return <span className="text-xs text-muted-foreground">Leyendo tu calendario…</span>
+    return <span className="text-xs text-muted-foreground">Leyendo los calendarios…</span>
   }
   if (data && !data.available) {
     if (data.needsConnection) {
@@ -37,7 +42,7 @@ export function CalendarSyncStatus({ data, loading, validating, onRefresh }: { d
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
       <CalendarCheck className="size-4 text-chart-2" aria-hidden="true" />
-      <span title={`Reuniones con clientes de tu Google Calendar, de los últimos 30 días y los próximos 60. Sincronizado a las ${timeFormatter.format(new Date(data.syncedAt))}.`}>
+      <span title={`Reuniones con clientes de ${calendarsLabel(data)}, de los últimos 30 días y los próximos 60. Sincronizado a las ${timeFormatter.format(new Date(data.syncedAt))}.`}>
         {count === 0 ? 'Sin reuniones con clientes' : count === 1 ? '1 reunión con clientes' : `${count} reuniones con clientes`}
       </span>
       <Button type="button" variant="ghost" size="icon" className="size-7" onClick={onRefresh} disabled={validating} aria-label="Volver a leer el calendario" title="Volver a leer el calendario">
