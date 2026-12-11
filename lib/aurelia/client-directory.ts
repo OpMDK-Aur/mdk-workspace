@@ -175,12 +175,11 @@ export function buildDirectoryRows({
   })
 }
 
-export type QuickView = 'all' | 'alerts' | 'onboarding' | 'stalled'
+export type QuickView = 'all' | 'alerts' | 'onboarding'
 export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryRow) => boolean }[] = [
   { id: 'all', label: 'Todos', test: () => true },
   { id: 'alerts', label: 'Con alertas', test: (row) => row.health !== 'ok' },
   { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
-  { id: 'stalled', label: 'Onboarding trabado', test: (row) => row.onboarding.stalled },
 ]
 const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
 
