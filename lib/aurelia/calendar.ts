@@ -27,6 +27,8 @@ export type CalendarEvent = {
   time?: string
   /** Link de la videollamada o del evento; solo en las reuniones del Google Calendar. */
   url?: string | null
+  /** Calendarios del equipo donde está la reunión; solo en las reuniones del Google Calendar. */
+  calendarIds?: string[]
 }
 
 const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -74,7 +76,16 @@ export function buildCalendarEvents(clients: AureliaClient[], followups: Onboard
     const name = names.get(meeting.clientId)
     const day = argentinaDay(meeting.start)
     if (!name || !day) continue
-    events.push({ day, type: 'calendario', clientId: meeting.clientId, clientName: name, detail: meeting.title, time: meetingTime(meeting.start), url: meeting.meetUrl ?? meeting.calendarUrl })
+    events.push({
+      day,
+      type: 'calendario',
+      clientId: meeting.clientId,
+      clientName: name,
+      detail: meeting.title,
+      time: meetingTime(meeting.start),
+      url: meeting.meetUrl ?? meeting.calendarUrl,
+      ...(meeting.calendarIds?.length ? { calendarIds: meeting.calendarIds } : {}),
+    })
   }
 
   return events.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? '') || a.clientName.localeCompare(b.clientName, 'es'))

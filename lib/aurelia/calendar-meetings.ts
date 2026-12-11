@@ -12,14 +12,52 @@ export type AureliaCalendarMeeting = {
   calendarUrl: string | null
   /** Cómo se vinculó al cliente: un invitado con su email o su nombre en el título. */
   matchedBy: 'email' | 'title'
+  /** Calendarios conectados donde aparece (ids de `CalendarSource`); una misma reunión puede estar en varios. */
+  calendarIds: string[]
 }
 
 /** Reunión del calendario que no se pudo vincular con ningún cliente. */
 export type UnlinkedCalendarMeeting = Omit<AureliaCalendarMeeting, 'clientId' | 'matchedBy'>
 
+/** Google Calendar que conectó una persona del equipo en Conectores. */
+export type CalendarSource = {
+  id: string
+  name: string
+  /** ok: se leyó; reconnect: Google pidió volver a conectar; error: no se pudo leer. */
+  status: 'ok' | 'reconnect' | 'error'
+  /** Es el calendario de quien está mirando (solo ahí se muestran las reuniones sin cliente). */
+  own: boolean
+}
+
 export type AureliaCalendarData =
-  | { available: true; meetings: AureliaCalendarMeeting[]; unlinked: UnlinkedCalendarMeeting[]; syncedAt: string }
+  | { available: true; meetings: AureliaCalendarMeeting[]; unlinked: UnlinkedCalendarMeeting[]; calendars: CalendarSource[]; syncedAt: string }
   | { available: false; message: string; needsConnection?: boolean }
+
+const minuteOf = (iso: string) => Math.floor(Date.parse(iso) / 60_000)
+
+/**
+ * Junta las reuniones de varios calendarios: si el mismo cliente tiene una reunión
+ * que empieza en el mismo minuto en más de un calendario, queda una sola con todos
+ * sus calendarios. Las sin cliente se unen por evento, o por título y horario.
+ */
+export function mergeCalendarMeetings<T extends Omit<AureliaCalendarMeeting, 'clientId' | 'matchedBy'> & { clientId?: string }>(lists: T[][], keyOf: (meeting: T) => string): T[] {
+  const merged = new Map<string, T>()
+  for (const meeting of lists.flat()) {
+    const key = keyOf(meeting)
+    const existing = merged.get(key)
+    if (!existing) {
+      merged.set(key, { ...meeting, calendarIds: [...meeting.calendarIds] })
+      continue
+    }
+    existing.calendarIds = [...new Set([...existing.calendarIds, ...meeting.calendarIds])]
+    existing.meetUrl ??= meeting.meetUrl
+    existing.calendarUrl ??= meeting.calendarUrl
+  }
+  return [...merged.values()].sort((a, b) => a.start.localeCompare(b.start))
+}
+
+export const sameClientSameTime = (meeting: AureliaCalendarMeeting) => `${meeting.clientId}|${minuteOf(meeting.start)}`
+export const sameUnlinkedEvent = (meeting: UnlinkedCalendarMeeting) => `${meeting.title.trim().toLowerCase()}|${minuteOf(meeting.start)}`
 
 type ClientIdentity = { id: string; name: string; email: string | null }
 
@@ -44,7 +82,8 @@ const linkFields = (meeting: CalendarMeeting) => ({
  * errores de tipeo), y si el título no nombra a nadie, por el email de algún
  * invitado. Las que no coinciden con ningún cliente quedan en `unlinked`.
  */
-export function matchCalendarMeetings(events: GoogleCalendarEvent[], clients: ClientIdentity[]) {
+export function matchCalendarMeetings(events: GoogleCalendarEvent[], clients: ClientIdentity[], calendarId?: string) {
+  const calendarIds = calendarId ? [calendarId] : []
   const byEmail = new Map<string, ClientIdentity>()
   for (const client of clients) {
     const email = normalizeEmail(client.email)
@@ -60,8 +99,8 @@ export function matchCalendarMeetings(events: GoogleCalendarEvent[], clients: Cl
     const byTitle = matchTitle(stripMeetingPrefix(meeting.title)) ?? matchTitle(meeting.title)
     const guest = byTitle ? null : (event.attendees ?? []).filter((attendee) => !attendee.self && !attendee.resource).map((attendee) => byEmail.get(normalizeEmail(attendee.email) ?? '')).find(Boolean)
     const clientId = byTitle?.clientId ?? guest?.id
-    if (clientId) meetings.push({ clientId, ...linkFields(meeting), matchedBy: byTitle ? 'title' : 'email' })
-    else unlinked.push(linkFields(meeting))
+    if (clientId) meetings.push({ clientId, ...linkFields(meeting), matchedBy: byTitle ? 'title' : 'email', calendarIds })
+    else unlinked.push({ ...linkFields(meeting), calendarIds })
   }
   const byStart = (a: { start: string }, b: { start: string }) => a.start.localeCompare(b.start)
   return { meetings: meetings.sort(byStart), unlinked: unlinked.sort(byStart) }
