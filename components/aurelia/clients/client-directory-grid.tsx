@@ -12,6 +12,7 @@ import { RowFollowup, SubscriptionBadge } from './row-followup'
 import { QuickAction, clientHref, type RowActions } from './client-directory-table'
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
+import { Assignee } from './assignee'
 
 const EDGE = { critical: 'border-t-status-rojo', warning: 'border-t-status-amarillo', setup: 'border-t-chart-3', ok: 'border-t-status-verde' } as const
 
@@ -39,6 +40,7 @@ export function ClientDirectoryGrid({ rows, stages, currency, actions, configLoa
                   {client.planName ?? 'Sin plan'}
                   {client.planMonthlyPrice ? ` · ${formatMoney(client.planMonthlyPrice, currency)} / mes` : ''}
                 </span>
+                <Assignee row={row} className="mt-1" />
                 <SubscriptionBadge subscription={row.subscription} className="mt-1.5" />
               </div>
               <div className="relative z-10 shrink-0">

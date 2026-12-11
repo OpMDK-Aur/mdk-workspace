@@ -220,6 +220,24 @@ export async function getUserGoogleCalendarAccessToken(userId: string): Promise<
   return getUserToken('google_calendar', userId)
 }
 
+/** Personas con un Google Calendar propio conectado y activo en Conectores (ids de usuario). */
+export async function listUserGoogleCalendarConnections(): Promise<string[]> {
+  try {
+    const { data, error } = await createClient()
+      .from('plataformas_tokens')
+      .select('cliente_id')
+      .eq('plataforma', 'google_calendar')
+      .eq('activo', true)
+      .not('cliente_id', 'is', null)
+      .limit(100)
+    if (error) throw error
+    return [...new Set((data ?? []).map((row) => String(row.cliente_id)))]
+  } catch (error) {
+    console.error('[google-tokens] No se pudieron listar los calendarios conectados:', error)
+    return []
+  }
+}
+
 /** Token de Google Docs/Drive que conectó esa persona en Conectores (solo lectura). */
 export async function getUserGoogleDocsAccessToken(userId: string): Promise<string | null> {
   return getUserToken('google_docs', userId)

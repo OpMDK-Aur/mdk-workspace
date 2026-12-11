@@ -11,6 +11,7 @@ import { SEVERITY_CLASS, formatDateTime, windowLabel } from '../controller/contr
 import { SignalIcon } from './client-signals'
 import { MessageAnalysisControl, type MessageAnalysis } from './message-analysis'
 import { OnboardingStepper, onboardingSummary } from './onboarding-progress'
+import { Assignee } from './assignee'
 
 const SIGNAL_FOR_ALERT: Partial<Record<ControllerAlert['code'], SignalKey>> = {
   whatsapp_desconectado: 'channel',
@@ -74,6 +75,7 @@ export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCr
           <div className="flex items-center gap-3">
             <CardTitle className="text-base font-medium">Onboarding</CardTitle>
             {process}
+            <Assignee row={row} />
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {statusLabel && (

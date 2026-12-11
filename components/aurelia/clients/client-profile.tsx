@@ -14,7 +14,8 @@ import type { CrmLinkTemplates } from '@/lib/aurelia/crm-links'
 import { entrySeconds, formatClock } from '@/lib/aurelia/time-shared'
 import { AureliaClientSubscription, AureliaClientTime } from '../aurelia-client-sheet'
 import { ControllerCrmLinks } from '../controller/controller-crm-links'
-import { HealthBadge } from '../controller/controller-ui'
+import { ClientHealthControl } from './client-health-control'
+import { useChangeClientHealth } from './use-change-health'
 import { useNow } from '../use-aurelia-time'
 import { MaterialSymbolsStylesheet, SignalList } from './client-signals'
 import { ClientProfileFollowup, OnboardingDates } from './client-profile-followup'
@@ -39,6 +40,7 @@ type Props = {
 
 export function ClientProfile({ client, currency, onboarding, config, crmLinks }: Props) {
   const actions = useClientActions()
+  const changeHealth = useChangeClientHealth()
   const analysis = useMessageAnalysis()
   const configReady = 'byClient' in config ? config : null
   const stages = useMemo(() => (onboarding.available ? [...onboarding.stages].sort((a, b) => a.position - b.position) : []), [onboarding])
@@ -87,7 +89,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
               <Badge variant="outline" className={SUBSCRIPTION_TONE[subscription.state]} title={subscription.manual ? 'Estado de suscripción elegido por el equipo' : `Según Aurelia: ${STATUS_LABELS[client.status]}`}>
                 {subscription.label}
               </Badge>
-              {configReady && <HealthBadge health={row.health} />}
+              <ClientHealthControl row={row} configLoaded={Boolean(configReady)} onChange={(target, health) => void changeHealth(target, health)} />
               <SignalList signals={row.signals} />
             </div>
             <p className="text-sm text-muted-foreground">

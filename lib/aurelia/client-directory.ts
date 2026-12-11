@@ -175,12 +175,11 @@ export function buildDirectoryRows({
   })
 }
 
-export type QuickView = 'all' | 'alerts' | 'onboarding' | 'stalled'
+export type QuickView = 'all' | 'alerts' | 'onboarding'
 export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryRow) => boolean }[] = [
   { id: 'all', label: 'Todos', test: () => true },
   { id: 'alerts', label: 'Con alertas', test: (row) => row.health !== 'ok' },
   { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
-  { id: 'stalled', label: 'Onboarding trabado', test: (row) => row.onboarding.stalled },
 ]
 const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
 
@@ -292,6 +291,20 @@ export type DirectoryFilters = {
   churnedTo: string
   /** Etapas de onboarding elegidas; vacío = todas. */
   stageIds: string[]
+  /** Responsables elegidos (nombre, o `UNASSIGNED` para sin asignar); vacío = todos. */
+  assignees: string[]
+}
+
+export const UNASSIGNED = '__sin_asignar__'
+/** Responsable de la oportunidad de onboarding; si el nombre no se resolvió, el id del usuario. */
+export const assigneeOf = (row: Pick<DirectoryRow, 'onboarding'>) => {
+  const assignee = row.onboarding.match?.assignee
+  return assignee ? assignee.name ?? `Usuario ${assignee.id.slice(0, 6)}` : null
+}
+/** Responsables presentes en las filas, ordenados, para las opciones del filtro. */
+export const assigneeOptions = (rows: DirectoryRow[]) => {
+  const names = [...new Set(rows.map(assigneeOf).filter((name): name is string => Boolean(name)))].sort((a, b) => a.localeCompare(b, 'es'))
+  return [...names.map((name) => ({ id: name, label: name })), { id: UNASSIGNED, label: 'Sin asignar' }]
 }
 
 export const DEFAULT_FILTERS: DirectoryFilters = {
@@ -313,6 +326,7 @@ export const DEFAULT_FILTERS: DirectoryFilters = {
   churnedFrom: '',
   churnedTo: '',
   stageIds: [],
+  assignees: [],
 }
 
 /** Filtros de "Más filtros": los que se muestran como etiquetas removibles. */
@@ -323,6 +337,7 @@ export const ADVANCED_FILTER_KEYS = [
   'nps',
   'onboarding',
   'process',
+  'assignees',
   'stageIds',
   'minAmount',
   'maxAmount',
@@ -373,6 +388,7 @@ export function matchesFilters(row: DirectoryRow, filters: DirectoryFilters): bo
   if (filters.onboarding === 'npo' && row.process !== 'npo') return false
   if (filters.onboarding === 'no_process' && row.process !== null) return false
   if (filters.stageIds.length > 0 && !filters.stageIds.includes(onboarding.match?.stage?.id ?? '')) return false
+  if (filters.assignees.length > 0 && !filters.assignees.includes(assigneeOf(row) ?? UNASSIGNED)) return false
 
   const min = toAmount(filters.minAmount)
   const max = toAmount(filters.maxAmount)
@@ -434,4 +450,27 @@ export function sortRows(rows: DirectoryRow[], sort: SortState = DEFAULT_SORT) {
     if (left === null || right === null) return left === right ? byName(a, b) : left === null ? 1 : -1
     return sign * (left - right) || byName(a, b)
   })
+}
+
+export type StageColumn = { stage: OnboardingStage | null; rows: DirectoryRow[]; mrr: number }
+
+/** Etapas del CRM que no se muestran como columna en la vista por etapa (SOPORTE TRABADO, ONBOARDING TRABADO). */
+export const isHiddenBoardStage = (stage: Pick<OnboardingStage, 'name'>) => /trabad/i.test(normalizeName(stage.name))
+
+export const rowStageId = (row: DirectoryRow) => row.onboarding.match?.stage?.id ?? row.onboarding.match?.stageId ?? null
+
+/**
+ * Columnas de la vista por etapa: una por etapa del pipeline de onboarding (en su orden) y, al final,
+ * "Sin etapa" para quienes no tienen oportunidad o están en una etapa que ya no existe. Mantiene el orden de `rows`.
+ */
+export function groupByStage(rows: DirectoryRow[], stages: OnboardingStage[]): StageColumn[] {
+  const columns: StageColumn[] = stages.map((stage) => ({ stage, rows: [], mrr: 0 }))
+  const byId = new Map(columns.map((column) => [column.stage?.id, column]))
+  const unstaged: StageColumn = { stage: null, rows: [], mrr: 0 }
+  for (const row of rows) {
+    const column = byId.get(rowStageId(row) ?? undefined) ?? unstaged
+    column.rows.push(row)
+    column.mrr += row.client.mrr
+  }
+  return [...columns, unstaged]
 }

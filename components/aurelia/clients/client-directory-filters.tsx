@@ -16,6 +16,7 @@ import { MultiSelect, StageMultiSelect, stagesSummary } from './stage-multi-sele
 import {
   ADVANCED_FILTER_KEYS,
   DEFAULT_FILTERS,
+  UNASSIGNED,
   isFilterApplied,
   type AdvancedFilterKey,
   type DirectoryFilters,
@@ -51,6 +52,8 @@ type Props = {
   filters: DirectoryFilters
   onChange: (filters: DirectoryFilters) => void
   stages: OnboardingStage[]
+  /** Responsables presentes en los datos (ver `assigneeOptions`). */
+  assignees: { id: string; label: string }[]
   currency: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -76,6 +79,8 @@ function appliedLabel(key: AdvancedFilterKey, filters: DirectoryFilters, stages:
       return filters.process === 'none' ? 'Sin VPO / NPO' : `Proceso: ${filters.process.toUpperCase()}`
     case 'stageIds':
       return `Etapas: ${stagesSummary(filters.stageIds, stages)}`
+    case 'assignees':
+      return `Responsable: ${filters.assignees.map((name) => (name === UNASSIGNED ? 'sin asignar' : name)).join(' o ')}`
     case 'minAmount':
       return `Plan ≥ ${currency} ${filters.minAmount}`
     case 'maxAmount':
@@ -128,7 +133,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-export function ClientDirectoryFilters({ filters, onChange, stages, currency, open, onOpenChange }: Props) {
+export function ClientDirectoryFilters({ filters, onChange, stages, assignees, currency, open, onOpenChange }: Props) {
   const id = useId()
   const set = <K extends keyof DirectoryFilters>(key: K, value: DirectoryFilters[K]) => onChange({ ...filters, [key]: value })
   const applied = ADVANCED_FILTER_KEYS.filter((key) => isFilterApplied(filters, key))
@@ -259,6 +264,9 @@ export function ClientDirectoryFilters({ filters, onChange, stages, currency, op
                   <SelectItem value="none">Sin VPO / NPO</SelectItem>
                 </SelectContent>
               </Select>
+            </Field>
+            <Field label="Responsable">
+              <MultiSelect options={assignees} selected={filters.assignees} onChange={(selected) => set('assignees', selected)} all="Todos" plural="responsables" label="Responsable" />
             </Field>
             <Field label="Etapas de onboarding">
               <StageMultiSelect stages={stages} selected={filters.stageIds} onChange={(stageIds) => set('stageIds', stageIds)} />
