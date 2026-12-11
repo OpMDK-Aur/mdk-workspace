@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveCalendarPeriod, type AureliaClient } from './metrics'
 import { emptyClientActivity, emptyClientConfig, type ControllerAlert } from './controller-shared'
-import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, groupByStage, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
+import { DEFAULT_FILTERS, buildDirectoryRows, churnSummary, directorySummary, groupByStage, isHiddenBoardStage, matchesFilters, onboardingFor, signalsFor, sortRows, type DirectoryRow } from './client-directory'
 import type { OnboardingMatch, OnboardingStage } from './onboarding-shared'
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime()
@@ -217,6 +217,14 @@ describe('directorySummary y churnSummary', () => {
     })
     const summary = churnSummary([requesting('2026-12-28'), requesting('2026-12-15', 'churned', '2026-11-20T12:00:00Z'), requesting('2027-01-05')], range, now)
     expect(summary.withOnboarding).toEqual({ count: 2, mrr: 160, requested: 2, requestedMrr: 160 })
+  })
+})
+
+describe('isHiddenBoardStage', () => {
+  it('oculta las etapas trabadas, sin importar mayúsculas ni acentos', () => {
+    expect(isHiddenBoardStage({ name: 'SOPORTE TRABADO' })).toBe(true)
+    expect(isHiddenBoardStage({ name: 'Onboarding trabado' })).toBe(true)
+    expect(isHiddenBoardStage({ name: 'PRIMER REUNION' })).toBe(false)
   })
 })
 

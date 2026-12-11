@@ -55,7 +55,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
   const [customRange, setCustomRange] = useState(() => ({ from: todayInArgentina().slice(0, 8) + '01', to: todayInArgentina() }))
   const [moreOpen, setMoreOpen] = useState(false)
   const deferredFilters = useDeferredValue(filters)
-  const [layout, setLayout] = useState<Layout>('list')
+  const [layout, setLayout] = useState<Layout>('board')
   const analysis = useMessageAnalysis()
   const followup = useAureliaFollowup()
   const configReady = 'byClient' in config ? config : null
@@ -222,14 +222,14 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
             onValueChange={(value) => value && setLayout(value as Layout)}
             aria-label="Forma de ver los clientes"
           >
+            <ToggleGroupItem value="board" aria-label="Vista por etapa de onboarding" title="Por etapa">
+              <Columns3 className="size-4" aria-hidden="true" />
+            </ToggleGroupItem>
             <ToggleGroupItem value="list" aria-label="Vista de lista" title="Lista">
               <List className="size-4" aria-hidden="true" />
             </ToggleGroupItem>
             <ToggleGroupItem value="grid" aria-label="Vista de tarjetas" title="Tarjetas">
               <LayoutGrid className="size-4" aria-hidden="true" />
-            </ToggleGroupItem>
-            <ToggleGroupItem value="board" aria-label="Vista por etapa de onboarding" title="Por etapa">
-              <Columns3 className="size-4" aria-hidden="true" />
             </ToggleGroupItem>
           </ToggleGroup>
         </div>

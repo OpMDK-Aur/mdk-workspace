@@ -438,6 +438,11 @@ export function sortRows(rows: DirectoryRow[], sort: SortState = DEFAULT_SORT) {
 
 export type StageColumn = { stage: OnboardingStage | null; rows: DirectoryRow[]; mrr: number }
 
+/** Etapas del CRM que no se muestran como columna en la vista por etapa (SOPORTE TRABADO, ONBOARDING TRABADO). */
+export const isHiddenBoardStage = (stage: Pick<OnboardingStage, 'name'>) => /trabad/i.test(normalizeName(stage.name))
+
+export const rowStageId = (row: DirectoryRow) => row.onboarding.match?.stage?.id ?? row.onboarding.match?.stageId ?? null
+
 /**
  * Columnas de la vista por etapa: una por etapa del pipeline de onboarding (en su orden) y, al final,
  * "Sin etapa" para quienes no tienen oportunidad o están en una etapa que ya no existe. Mantiene el orden de `rows`.
@@ -447,7 +452,7 @@ export function groupByStage(rows: DirectoryRow[], stages: OnboardingStage[]): S
   const byId = new Map(columns.map((column) => [column.stage?.id, column]))
   const unstaged: StageColumn = { stage: null, rows: [], mrr: 0 }
   for (const row of rows) {
-    const column = byId.get(row.onboarding.match?.stage?.id ?? row.onboarding.match?.stageId ?? undefined) ?? unstaged
+    const column = byId.get(rowStageId(row) ?? undefined) ?? unstaged
     column.rows.push(row)
     column.mrr += row.client.mrr
   }
