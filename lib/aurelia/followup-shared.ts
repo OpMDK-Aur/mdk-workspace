@@ -26,6 +26,8 @@ export type OnboardingFollowup = {
 export const RUBROS = [
   'Agencia de marketing',
   'Automotor / Concesionaria',
+  'Broker de salud',
+  'Broker de seguros',
   'Construcción',
   'Educación',
   'E-commerce',
