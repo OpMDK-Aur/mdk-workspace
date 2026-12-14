@@ -17,8 +17,34 @@ export type OnboardingFollowup = {
   fechaCancelacion: string | null
   /** VPO (viejo proceso) o NPO (nuevo proceso de onboarding); null = sin definir. */
   procesoOnboarding: OnboardingProcess | null
+  /** Rubro del negocio del cliente (uno de `RUBROS`, o uno viejo que ya no está en la lista); null = sin cargar. */
+  rubro: string | null
   updatedAt: string | null
 }
+
+/** Rubros para elegir. Se guardan como texto: sacar uno de acá no borra lo que ya tienen los clientes. */
+export const RUBROS = [
+  'Agencia de marketing',
+  'Automotor / Concesionaria',
+  'Construcción',
+  'Educación',
+  'E-commerce',
+  'Estética y belleza',
+  'Fitness / Gimnasio',
+  'Gastronomía',
+  'Inmobiliaria',
+  'Odontología',
+  'Retail / Comercio',
+  'Salud / Clínica',
+  'Seguros',
+  'Servicios financieros',
+  'Servicios profesionales',
+  'Tecnología / Software',
+  'Turismo',
+  'Otro',
+] as const
+export const isRubro = (value: unknown): value is (typeof RUBROS)[number] => (RUBROS as readonly unknown[]).includes(value)
+export const RUBRO_MIGRATION_MESSAGE = 'Para cargar el rubro falta correr scripts/aurelia-rubro.sql.'
 
 export const ONBOARDING_PROCESSES = [
   { id: 'vpo', label: 'VPO', description: 'Viejo proceso de onboarding' },
@@ -163,6 +189,7 @@ export const emptyFollowup = (clientId: string, clientName: string | null = null
   estadoSuscripcion: null,
   fechaCancelacion: null,
   procesoOnboarding: null,
+  rubro: null,
   updatedAt: null,
 })
 
