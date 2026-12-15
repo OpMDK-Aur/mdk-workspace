@@ -12,6 +12,7 @@ import { ClientHealthControl } from './client-health-control'
 import type { ClientHealth } from '@/lib/aurelia/controller-shared'
 import { clientHref } from './client-directory-table'
 import { Assignee } from './assignee'
+import { RubroSelect } from './rubro-select'
 
 const HEALTH_EDGE = { critical: 'border-l-status-rojo', warning: 'border-l-status-amarillo', setup: 'border-l-chart-3', ok: 'border-l-status-verde' } as const
 
@@ -53,7 +54,10 @@ function BoardCard({ row, currency, configLoaded, onHealthChange }: { row: Direc
       )}
       <div className="relative z-10 flex min-w-0 flex-col gap-1.5 border-t pt-1.5">
         {row.nextMeeting ? <NextMeeting meeting={row.nextMeeting} /> : <span className="text-xs text-muted-foreground">Sin reunión agendada</span>}
-        <ClientHealthControl row={row} configLoaded={configLoaded} onChange={onHealthChange} />
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <ClientHealthControl row={row} configLoaded={configLoaded} onChange={onHealthChange} />
+          <RubroSelect client={client} rubro={row.rubro} size="sm" className="max-w-36" />
+        </div>
       </div>
     </li>
   )

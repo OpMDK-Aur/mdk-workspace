@@ -63,6 +63,7 @@ const toFollowup = (row: Row): OnboardingFollowup => ({
   estadoSuscripcion: isSubscriptionState(row.estado_suscripcion) ? row.estado_suscripcion : null,
   fechaCancelacion: str(row.fecha_cancelacion),
   procesoOnboarding: isOnboardingProcess(row.proceso_onboarding) ? row.proceso_onboarding : null,
+  rubro: str(row.rubro),
   updatedAt: str(row.updated_at),
 })
 

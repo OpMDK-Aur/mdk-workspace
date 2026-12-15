@@ -1,4 +1,5 @@
-export type MatchableClient = { id: string; label: string; email: string | null }
+/** `priority` desempata clientes con el mismo nombre (más alto gana; por ejemplo, el activo). */
+export type MatchableClient = { id: string; label: string; email: string | null; priority?: number }
 export type ClientMatch = { clientId: string; clientName: string; by: 'nombre' | 'email' }
 export type NameMatch = 'coincide' | 'parecido' | null
 
@@ -91,35 +92,65 @@ export function driveSearchTerms(clientName: string, maxTerms = 6) {
  * palabra deja comparar en detalle solo los clientes que comparten alguna.
  */
 export function createClientMatcher(clients: MatchableClient[]) {
-  const prepared = clients.map((client) => ({ client, tokens: usableTokens(client.label) })).filter((entry) => entry.tokens.length > 0)
+  const prepared = clients
+    .map((client) => {
+      const tokens = usableTokens(client.label)
+      const compact = tokens.length > 1 ? tokens.join('') : null
+      return { client, tokens, compact: compact && compact.length >= MIN_COMPACT_CHARS ? compact : null }
+    })
+    .filter((entry) => entry.tokens.length > 0)
+  // Por las primeras letras y no por la palabra entera, para encontrar también plurales y errores al final ("newpanels").
   const index = new Map<string, number[]>()
   prepared.forEach((entry, position) => {
-    for (const token of entry.tokens) index.set(token, [...(index.get(token) ?? []), position])
+    for (const token of [...entry.tokens, entry.compact ?? '']) {
+      if (!token) continue
+      const key = indexKey(token)
+      index.set(key, [...(index.get(key) ?? []), position])
+    }
   })
 
   return (docName: string): ClientMatch | null => {
-    const docTokens = nameTokens(docName)
-    const candidates = new Set(docTokens.flatMap((token) => index.get(token) ?? []))
+    const docTokens = withJoinedPairs(nameTokens(docName))
+    const candidates = new Set(docTokens.flatMap((token) => index.get(indexKey(token)) ?? []))
     // Gana el que tiene más palabras presentes; a igualdad, el que tiene menos palabras faltantes.
     let best: { entry: (typeof prepared)[number]; matched: number; missing: number } | null = null
-    let tied = false
+    let tied: (typeof prepared)[number][] = []
     for (const position of candidates) {
       const entry = prepared[position]
-      const matched = scoreTokens(entry.tokens, docTokens)
+      // "New Panel" en el cliente y "Newpanel" en el título (o al revés) cuentan como el nombre completo.
+      const compactMatch = entry.compact !== null && docTokens.some((token) => similarToken(entry.compact as string, token))
+      const matched = compactMatch ? entry.tokens.length : scoreTokens(entry.tokens, docTokens)
       if (classify(matched, entry.tokens.length) !== 'coincide') continue
       const missing = entry.tokens.length - matched
       const better = !best || matched > best.matched || (matched === best.matched && missing < best.missing)
       const same = best && matched === best.matched && missing === best.missing
       if (better) {
         best = { entry, matched, missing }
-        tied = false
+        tied = [entry]
       } else if (same) {
-        tied = true
+        tied.push(entry)
       }
     }
-    if (!best || tied) return null
-    return { clientId: best.entry.client.id, clientName: best.entry.client.label, by: 'nombre' }
+    if (!best) return null
+    const winner = tied.length > 1 ? preferred(tied) : best.entry
+    return winner ? { clientId: winner.client.id, clientName: winner.client.label, by: 'nombre' } : null
   }
+}
+
+const MIN_COMPACT_CHARS = 6
+const indexKey = (token: string) => token.slice(0, 4)
+
+/** Suma las palabras vecinas pegadas ("new panel" también es "newpanel"). */
+const withJoinedPairs = (tokens: string[]) => [...tokens, ...tokens.slice(1).map((token, index) => `${tokens[index]}${token}`)]
+
+/**
+ * Varios clientes con el mismo nombre (por ejemplo una cuenta dada de baja y la nueva):
+ * gana el de mayor `priority` si es uno solo; si no, es ambiguo y no se asigna.
+ */
+function preferred<T extends { client: MatchableClient }>(tied: T[]) {
+  const top = Math.max(...tied.map((entry) => entry.client.priority ?? 0))
+  const leaders = tied.filter((entry) => (entry.client.priority ?? 0) === top)
+  return leaders.length === 1 ? leaders[0] : null
 }
 
 /** Atajo para un solo documento. */

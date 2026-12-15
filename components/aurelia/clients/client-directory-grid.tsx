@@ -13,6 +13,7 @@ import { QuickAction, clientHref, type RowActions } from './client-directory-tab
 import { SignalList } from './client-signals'
 import { OnboardingProgress } from './onboarding-progress'
 import { Assignee } from './assignee'
+import { RubroSelect } from './rubro-select'
 
 const EDGE = { critical: 'border-t-status-rojo', warning: 'border-t-status-amarillo', setup: 'border-t-chart-3', ok: 'border-t-status-verde' } as const
 
@@ -41,6 +42,9 @@ export function ClientDirectoryGrid({ rows, stages, currency, actions, configLoa
                   {client.planMonthlyPrice ? ` · ${formatMoney(client.planMonthlyPrice, currency)} / mes` : ''}
                 </span>
                 <Assignee row={row} className="mt-1" />
+                <div className="relative z-10 mt-1.5 w-fit max-w-full">
+                  <RubroSelect client={client} rubro={row.rubro} size="sm" className="max-w-48" />
+                </div>
                 <SubscriptionBadge subscription={row.subscription} className="mt-1.5" />
               </div>
               <div className="relative z-10 shrink-0">

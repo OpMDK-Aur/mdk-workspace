@@ -16,6 +16,7 @@ import { AureliaClientSubscription, AureliaClientTime } from '../aurelia-client-
 import { ControllerCrmLinks } from '../controller/controller-crm-links'
 import { ClientHealthControl } from './client-health-control'
 import { useChangeClientHealth } from './use-change-health'
+import { RubroSelect } from './rubro-select'
 import { useNow } from '../use-aurelia-time'
 import { MaterialSymbolsStylesheet, SignalList } from './client-signals'
 import { ClientProfileFollowup, OnboardingDates } from './client-profile-followup'
@@ -91,6 +92,10 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
               </Badge>
               <ClientHealthControl row={row} configLoaded={Boolean(configReady)} onChange={(target, health) => void changeHealth(target, health)} />
               <SignalList signals={row.signals} />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">Rubro</span>
+              <RubroSelect client={target} rubro={row.rubro} size="sm" />
             </div>
             <p className="text-sm text-muted-foreground">
               {[
