@@ -67,6 +67,8 @@ export type DirectoryRow = {
   subscription: { state: SubscriptionState; manual: boolean }
   /** Fecha de cancelación cargada cuando el estado es "Solicita cancelación". */
   cancelAt: string | null
+  /** Rubro cargado por el equipo; null = sin cargar. */
+  rubro: string | null
   /** Tareas del cliente que no llegaron a Resolución / Producción; null si no se cargaron. */
   pendingTasks: number | null
   /** Próxima reunión programada (hoy o después); null si no hay. */
@@ -166,6 +168,7 @@ export function buildDirectoryRows({
       onboarding: onboardingFor(matches.get(client.id) ?? null, stages, now),
       nps: latestSurvey(followup),
       process: followup?.procesoOnboarding ?? null,
+      rubro: followup?.rubro ?? null,
       onboardingStatus: onboardingStatusOf(followup),
       subscription: { state: followup?.estadoSuscripcion ?? derivedSubscriptionState(client.status), manual: Boolean(followup?.estadoSuscripcion) },
       cancelAt: followup?.estadoSuscripcion === 'solicita_cancelacion' ? followup.fechaCancelacion : null,
