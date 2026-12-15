@@ -80,9 +80,10 @@ const toObservation = (row: Row): OnboardingObservation => ({
 
 export async function getAureliaFollowupData(): Promise<AureliaFollowupData> {
   if (AURELIA_SUPABASE_PAUSED) return pausedData
-  const [followups, observations] = await Promise.all([
+  const [followups, observations, rubros] = await Promise.all([
     fetchAll(FOLLOWUP_TABLE, '*', { column: 'aurelia_client_id', ascending: true }, 'aurelia_client_id'),
     fetchAll(OBSERVATIONS_TABLE, 'id,aurelia_client_id,aurelia_client_name,fecha,comentario,created_at,autor_id,autor:colaboradores!autor_id(nombre,apellido)', { column: 'fecha', ascending: false }),
+    getCustomRubros(),
   ])
   const error = followups.error ?? observations.error
   if (error) return { available: false, message: isMissingTable(error) ? MIGRATION_MESSAGE : `No se pudo cargar el seguimiento: ${error.message}` }
@@ -90,7 +91,21 @@ export async function getAureliaFollowupData(): Promise<AureliaFollowupData> {
     available: true,
     followups: followups.rows.map(toFollowup),
     observations: observations.rows.map(toObservation).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.createdAt.localeCompare(a.createdAt)),
+    rubros,
   }
+}
+
+export const RUBROS_TABLE = 'aurelia_rubros'
+const MAX_CUSTOM_RUBROS = 500
+
+/** Rubros que creó el equipo. Sin la tabla (migración sin correr) o con error, ninguno: no frena el seguimiento. */
+export async function getCustomRubros() {
+  const { data, error } = await createAdminClient().from(RUBROS_TABLE).select('nombre').order('nombre').limit(MAX_CUSTOM_RUBROS)
+  if (error) {
+    if (!isMissingTable(error)) console.error('[Aurelia] Error leyendo los rubros:', error.message)
+    return []
+  }
+  return (data ?? []).map((row) => String(row.nombre ?? '')).filter(Boolean)
 }
 
 const toDevTask = (row: Row): DevTask => ({

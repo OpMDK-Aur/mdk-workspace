@@ -49,6 +49,26 @@ export const RUBROS = [
 ] as const
 export const isRubro = (value: unknown): value is (typeof RUBROS)[number] => (RUBROS as readonly unknown[]).includes(value)
 export const RUBRO_MIGRATION_MESSAGE = 'Para cargar el rubro falta correr scripts/aurelia-rubro.sql.'
+export const NEW_RUBROS_MIGRATION_MESSAGE = 'Para crear rubros falta correr scripts/aurelia-rubros-nuevos.sql.'
+export const MAX_RUBRO_CHARS = 60
+
+const rubroKey = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ')
+/** Mismo rubro sin importar tildes, mayúsculas ni espacios ("energia  solar" = "Energía solar"). */
+export const sameRubro = (a: string, b: string) => rubroKey(a) === rubroKey(b)
+
+/** "  energía   solar " → "Energía solar". Null si queda vacío o es demasiado largo. */
+export function cleanRubroName(value: string) {
+  const text = value.replace(/\s+/g, ' ').trim()
+  if (!text || text.length > MAX_RUBRO_CHARS) return null
+  return text.charAt(0).toLocaleUpperCase('es') + text.slice(1)
+}
+
+/** Lista fija más los rubros que creó el equipo, sin repetidos, ordenada y con "Otro" al final. */
+export function allRubros(custom: string[] = []) {
+  const list: string[] = RUBROS.filter((item) => item !== 'Otro')
+  for (const item of custom) if (!list.some((existing) => sameRubro(existing, item))) list.push(item)
+  return [...list.sort((a, b) => a.localeCompare(b, 'es')), 'Otro']
+}
 
 export const ONBOARDING_PROCESSES = [
   { id: 'vpo', label: 'VPO', description: 'Viejo proceso de onboarding' },
@@ -111,7 +131,7 @@ export type OnboardingObservation = {
 
 export type AureliaFollowupData =
   | { available: false; message: string }
-  | { available: true; followups: OnboardingFollowup[]; observations: OnboardingObservation[] }
+  | { available: true; followups: OnboardingFollowup[]; observations: OnboardingObservation[]; rubros?: string[] }
 
 export const DEV_STAGES = [
   { id: 'backlog', label: 'Backlog', dot: '#8A8A92' },
