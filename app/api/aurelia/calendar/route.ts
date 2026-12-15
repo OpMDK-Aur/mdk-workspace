@@ -51,7 +51,7 @@ async function loadTeamCalendars(): Promise<TeamCalendars> {
   const to = new Date(today.getTime() + LOOKAHEAD_DAYS * 86_400_000)
   const dataset = await getAureliaDataset()
   if (!dataset.available) return { available: false, message: dataset.message }
-  const clients = dataset.clients.filter((client) => !isInternalAccount(client)).map((client) => ({ id: client.id, name: client.name, email: client.email }))
+  const clients = dataset.clients.filter((client) => !isInternalAccount(client)).map((client) => ({ id: client.id, name: client.name, email: client.email, active: client.status !== 'churned' }))
 
   const calendars = await Promise.all(
     owners.map(async (owner): Promise<TeamCalendar> => {

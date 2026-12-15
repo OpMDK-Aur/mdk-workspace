@@ -59,7 +59,8 @@ export function mergeCalendarMeetings<T extends Omit<AureliaCalendarMeeting, 'cl
 export const sameClientSameTime = (meeting: AureliaCalendarMeeting) => `${meeting.clientId}|${minuteOf(meeting.start)}`
 export const sameUnlinkedEvent = (meeting: UnlinkedCalendarMeeting) => `${meeting.title.trim().toLowerCase()}|${minuteOf(meeting.start)}`
 
-type ClientIdentity = { id: string; name: string; email: string | null }
+/** `active`: si hay dos clientes con el mismo nombre, la reunión va al activo. */
+type ClientIdentity = { id: string; name: string; email: string | null; active?: boolean }
 
 const normalizeEmail = (value: string | null | undefined) => value?.trim().toLowerCase() || null
 
@@ -89,7 +90,7 @@ export function matchCalendarMeetings(events: GoogleCalendarEvent[], clients: Cl
     const email = normalizeEmail(client.email)
     if (email && !byEmail.has(email)) byEmail.set(email, client)
   }
-  const matchTitle = createClientMatcher(clients.map((client) => ({ id: client.id, label: client.name, email: client.email })))
+  const matchTitle = createClientMatcher(clients.map((client) => ({ id: client.id, label: client.name, email: client.email, priority: client.active ? 1 : 0 })))
 
   const meetings: AureliaCalendarMeeting[] = []
   const unlinked: UnlinkedCalendarMeeting[] = []
