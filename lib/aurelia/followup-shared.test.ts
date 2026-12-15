@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeNps, emptyFollowup, isOnboardingFinished, latestSurvey, onboardingStatusOf, parseDateOnly, parseScore } from './followup-shared'
+import { allRubros, cleanRubroName, sameRubro, computeNps, emptyFollowup, isOnboardingFinished, latestSurvey, onboardingStatusOf, parseDateOnly, parseScore } from './followup-shared'
 
 describe('onboardingStatusOf', () => {
   it('NPO sin cierre = en onboarding, NPO con cierre = finalizado, VPO = sin onboarding', () => {
@@ -41,5 +41,26 @@ describe('followup helpers', () => {
     expect(() => parseScore(6)).toThrow()
     expect(() => parseScore(0)).toThrow()
     expect(() => parseScore(3.5)).toThrow()
+  })
+})
+
+describe('rubros creados por el equipo', () => {
+  it('limpia el nombre y rechaza vacíos o demasiado largos', () => {
+    expect(cleanRubroName('  veterinaria   y mascotas ')).toBe('Veterinaria y mascotas')
+    expect(cleanRubroName('   ')).toBeNull()
+    expect(cleanRubroName('x'.repeat(61))).toBeNull()
+  })
+
+  it('reconoce el mismo rubro sin importar tildes ni mayúsculas', () => {
+    expect(sameRubro('energia SOLAR y renovable', 'Energía solar y renovable')).toBe(true)
+    expect(sameRubro('Turismo', 'Tecnología / Software')).toBe(false)
+  })
+
+  it('suma los creados a la lista fija, sin repetidos, ordenados y con Otro al final', () => {
+    const list = allRubros(['Veterinaria', 'turismo'])
+    expect(list).toContain('Veterinaria')
+    expect(list.filter((item) => sameRubro(item, 'Turismo'))).toEqual(['Turismo'])
+    expect(list.at(-1)).toBe('Otro')
+    expect(list.indexOf('Veterinaria')).toBeGreaterThan(list.indexOf('Turismo'))
   })
 })
