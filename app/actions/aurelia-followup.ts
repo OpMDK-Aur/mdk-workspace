@@ -3,8 +3,8 @@
 import { createClient as createAdminClient } from '@/lib/supabase/admin'
 import { getAureliaViewer } from '@/lib/aurelia/access'
 import { AURELIA_SUPABASE_PAUSED, PAUSED_MESSAGE } from '@/lib/aurelia/supabase-pause'
-import { DEV_COMMENTS_TABLE, DEV_TASKS_TABLE, FOLLOWUP_TABLE, OBSERVATIONS_TABLE } from '@/lib/aurelia/followup'
-import { COMMENTS_MIGRATION_MESSAGE, HEALTH_MIGRATION_MESSAGE, HEALTH_VALUES_MIGRATION_MESSAGE, SUBSCRIPTION_MIGRATION_MESSAGE, SUBSCRIPTION_VALUES_MIGRATION_MESSAGE, isCheckViolation, PROCESS_MIGRATION_MESSAGE, isManualHealth, isSubscriptionState, isOnboardingProcess, isRubro, RUBRO_MIGRATION_MESSAGE, MIGRATION_MESSAGE, SURVEY_COUNT, isMissingColumn, isDevCategory, isDevStage, isMissingTable, parseDateOnly, parseScore, type DevCategory, type DevStage, type Survey } from '@/lib/aurelia/followup-shared'
+import { DEV_COMMENTS_TABLE, DEV_TASKS_TABLE, FOLLOWUP_TABLE, OBSERVATIONS_TABLE, RUBROS_TABLE, getCustomRubros } from '@/lib/aurelia/followup'
+import { COMMENTS_MIGRATION_MESSAGE, HEALTH_MIGRATION_MESSAGE, HEALTH_VALUES_MIGRATION_MESSAGE, SUBSCRIPTION_MIGRATION_MESSAGE, SUBSCRIPTION_VALUES_MIGRATION_MESSAGE, isCheckViolation, PROCESS_MIGRATION_MESSAGE, isManualHealth, isSubscriptionState, isOnboardingProcess, RUBROS, RUBRO_MIGRATION_MESSAGE, NEW_RUBROS_MIGRATION_MESSAGE, MAX_RUBRO_CHARS, cleanRubroName, sameRubro, MIGRATION_MESSAGE, SURVEY_COUNT, isMissingColumn, isDevCategory, isDevStage, isMissingTable, parseDateOnly, parseScore, type DevCategory, type DevStage, type Survey } from '@/lib/aurelia/followup-shared'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
 import { MAX_COMMENT_CHARS } from '@/lib/aurelia/comment-format'
 import { notifyMentions } from '@/lib/aurelia/comment-notify'
@@ -138,19 +138,55 @@ export async function setOnboardingProcess(input: { clientId: string; clientName
   })
 }
 
+/** El rubro tal como está guardado (de la lista fija o de los creados por el equipo), o null si no existe. */
+async function knownRubro(value: string) {
+  const fixed = RUBROS.find((item) => sameRubro(item, value))
+  if (fixed) return fixed
+  return (await getCustomRubros()).find((item) => sameRubro(item, value)) ?? null
+}
+
+async function saveClientRubro(clientId: ReturnType<typeof validateClientId>, clientName: string | null, rubro: string | null) {
+  const { error } = await createAdminClient().from(FOLLOWUP_TABLE).upsert({
+    aurelia_client_id: clientId,
+    aurelia_client_name: cleanText(clientName, 200),
+    rubro,
+  }, { onConflict: 'aurelia_client_id' })
+  if (error && isMissingColumn(error)) throw new Error(RUBRO_MIGRATION_MESSAGE)
+  check(error)
+}
+
 export async function setClientRubro(input: { clientId: string; clientName: string | null; rubro: string | null }): Promise<Result> {
   return run(async () => {
     await requireViewer()
     const clientId = validateClientId(input.clientId, true)
-    if (input.rubro !== null && !isRubro(input.rubro)) throw new Error('Rubro inválido.')
-    const { error } = await createAdminClient().from(FOLLOWUP_TABLE).upsert({
-      aurelia_client_id: clientId,
-      aurelia_client_name: cleanText(input.clientName, 200),
-      rubro: input.rubro,
-    }, { onConflict: 'aurelia_client_id' })
-    if (error && isMissingColumn(error)) throw new Error(RUBRO_MIGRATION_MESSAGE)
-    check(error)
+    const rubro = input.rubro === null ? null : await knownRubro(String(input.rubro))
+    if (input.rubro !== null && !rubro) throw new Error('Rubro inválido.')
+    await saveClientRubro(clientId, input.clientName, rubro)
   })
+}
+
+/**
+ * Crea un rubro nuevo (queda para todos los clientes) y se lo pone al cliente.
+ * Si ya existe con otras tildes o mayúsculas, usa el que está.
+ */
+export async function createClientRubro(input: { clientId: string; clientName: string | null; nombre: string }): Promise<Result & { rubro: string | null }> {
+  let rubro: string | null = null
+  const result = await run(async () => {
+    const viewer = await requireViewer()
+    const clientId = validateClientId(input.clientId, true)
+    const nombre = cleanRubroName(String(input.nombre ?? ''))
+    if (!nombre) throw new Error(`Escribí el rubro (hasta ${MAX_RUBRO_CHARS} caracteres).`)
+    rubro = await knownRubro(nombre)
+    if (!rubro) {
+      const { error } = await createAdminClient().from(RUBROS_TABLE).insert({ nombre, creado_por: viewer.userId })
+      if (error && isMissingTable(error)) throw new Error(NEW_RUBROS_MIGRATION_MESSAGE)
+      // Otra persona lo creó al mismo tiempo: sirve igual.
+      if (error && error.code !== '23505') check(error)
+      rubro = (await knownRubro(nombre)) ?? nombre
+    }
+    await saveClientRubro(clientId, input.clientName, rubro)
+  })
+  return { ...result, rubro: result.error ? null : rubro }
 }
 
 export async function addOnboardingObservation(input: { clientId: string; clientName: string | null; fecha: string | null; comentario: string }): Promise<Result> {
