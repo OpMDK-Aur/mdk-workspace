@@ -31,6 +31,7 @@ export const RUBROS = [
   'Construcción',
   'Educación',
   'E-commerce',
+  'Energía solar y renovable',
   'Estética y belleza',
   'Fitness / Gimnasio',
   'Gastronomía',
@@ -42,6 +43,7 @@ export const RUBROS = [
   'Servicios financieros',
   'Servicios profesionales',
   'Tecnología / Software',
+  'Telecomunicaciones',
   'Turismo',
   'Otro',
 ] as const
