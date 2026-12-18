@@ -64,6 +64,8 @@ const row = (overrides: Partial<AureliaClient> = {}, onboarding = onboardingFor(
   subscription: { state: 'activo', manual: false },
   cancelAt: null,
   rubro: null,
+  onboardingStart: null,
+  onboardingDuration: null,
   pendingTasks: null,
   nextMeeting: null,
 })

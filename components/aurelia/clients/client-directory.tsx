@@ -21,6 +21,8 @@ import { useAureliaCalendar } from '../use-aurelia-calendar'
 import { useMinuteNow } from '../use-minute-now'
 import { CalendarSyncStatus } from './calendar-sync-status'
 import { DirectorySummaryCards, ChurnCards } from './client-directory-summary'
+import { OnboardingDurationSection } from './onboarding-duration'
+import { onboardingDurationSummary } from '@/lib/aurelia/onboarding-duration'
 import { resolveCalendarPeriod, type PeriodKey } from '@/lib/aurelia/metrics'
 import { todayInArgentina } from '@/lib/aurelia/time-shared'
 import { DEFAULT_FILTERS, DEFAULT_SORT, QUICK_VIEWS, assigneeOptions, buildDirectoryRows, churnSummary, directorySummary, pendingTasksByClient, upcomingMeetings, matchesFilters, sortRows, type DirectoryFilters, type QuickView, type SortState } from '@/lib/aurelia/client-directory'
@@ -105,6 +107,11 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
     const pool = rows.filter((row) => matchesFilters(row, { ...deferredFilters, status: 'all', onboardingStatus: 'all' }))
     return churnSummary(pool, resolveCalendarPeriod(period, new Date(), customRange))
   }, [rows, deferredFilters, period, customRange])
+  const duration = useMemo(() => {
+    // Como las bajas: los onboardings ya cerrados cuentan aunque el cliente se haya dado de baja después.
+    const pool = rows.filter((row) => matchesFilters(row, { ...deferredFilters, status: 'all', onboardingStatus: 'all' }))
+    return onboardingDurationSummary(pool)
+  }, [rows, deferredFilters])
   const loadingFollowup = followup.isLoading && !followup.data
   const counts = useMemo(() => Object.fromEntries(QUICK_VIEWS.map((item) => [item.id, filtered.filter(item.test).length])) as Record<QuickView, number>, [filtered])
   const visible = useMemo(() => sortRows(filtered.filter(QUICK_VIEWS.find((item) => item.id === view)?.test ?? (() => true)), sort), [filtered, view, sort])
@@ -135,6 +142,7 @@ export function ClientDirectory({ dataset, onboarding, config, loading, initialV
         currency={dataset.currency}
       />
       <ChurnCards churn={churn} currency={dataset.currency} period={period} onPeriod={setPeriod} customRange={customRange} onCustomRange={setCustomRange} loadingFollowup={loadingFollowup} />
+      <OnboardingDurationSection summary={duration} loading={loadingFollowup} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Vistas rápidas">
