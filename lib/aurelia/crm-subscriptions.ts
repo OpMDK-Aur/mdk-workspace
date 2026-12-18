@@ -1,6 +1,7 @@
 import { createCrmClient } from '@/lib/supabase/crm'
-import type { AureliaClient, AureliaDataset, SubscriptionStatus } from './metrics'
-import { estimateActivation, isIncompleteStatus, type SubscriptionHistoryRow } from './activation'
+import type { AureliaClient, AureliaDataset } from './metrics'
+import { estimateActivation, type SubscriptionHistoryRow } from './activation'
+import { compareLatestFirst, normalizeStatus, pickCurrentSubscription } from './subscription-pick'
 import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
 import { cachedLoad, timed } from './server-cache'
 
@@ -34,23 +35,6 @@ function planPricing(plan: PlanRow): PlanPricing {
   return { name: typeof plan.name === 'string' ? plan.name : null, slug: plan.slug ?? null, monthlyPrice, currency }
 }
 
-function normalizeStatus(raw: string | null, endedAt: string | null, now: number): SubscriptionStatus {
-  const status = String(raw ?? '').toLowerCase().trim()
-  if (endedAt && new Date(endedAt).getTime() <= now) return 'churned'
-  if (['canceled', 'cancelled', 'cancelada', 'ended', 'expired', 'inactive', 'incomplete_expired', 'churned', 'baja'].includes(status)) return 'churned'
-  if (['trialing', 'trial', 'prueba'].includes(status) || isIncompleteStatus(status)) return 'trial'
-  if (['past_due', 'unpaid', 'pending'].includes(status)) return 'past_due'
-  if (['active', 'activa', 'activo', 'paid'].includes(status)) return 'active'
-  return 'other'
-}
-
-const timestamp = (value: string | null) => (value ? new Date(value).getTime() : Number.NEGATIVE_INFINITY)
-
-// Igual al criterio del lateral join: la suscripción más reciente por
-// current_period_start y, si empata o falta, por created_at.
-function compareLatestFirst(a: SubscriptionRow, b: SubscriptionRow) {
-  return timestamp(b.current_period_start) - timestamp(a.current_period_start) || timestamp(b.created_at) - timestamp(a.created_at)
-}
 
 async function fetchPaged<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
   const rows: T[] = []
@@ -103,7 +87,7 @@ async function loadAureliaDataset(): Promise<AureliaDataset> {
     for (const client of clientsResult.rows) {
       const subscriptions = subscriptionsByClient.get(client.id)
       if (!subscriptions?.length) continue
-      const latest = [...subscriptions].sort(compareLatestFirst)[0]
+      const latest = pickCurrentSubscription(subscriptions, now)
       const pricing = latest.plan_id ? pricingByPlan.get(latest.plan_id) : undefined
       // Mismo comportamiento que el `join plans`: sin plan no hay fila.
       if (!pricing) continue
