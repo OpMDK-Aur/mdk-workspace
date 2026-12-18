@@ -13,6 +13,21 @@ export function normalizeStatus(raw: string | null, endedAt: string | null, now:
   return 'other'
 }
 
+const TRIAL_END_WINDOW_MS = 24 * 60 * 60 * 1000
+const STILL_PAYING = ['active', 'activa', 'activo', 'paid', 'past_due', 'unpaid', 'pending']
+
+/**
+ * Fecha de fin real de la suscripción. Al terminar una prueba que pasa a pago,
+ * el CRM escribe `ended_at` (en las horas siguientes a `trial_end_at`) y deja el
+ * estado en `active`, sin `canceled_at`: no es una baja, así que se ignora.
+ */
+export function effectiveEndedAt(row: { status: string | null; ended_at: string | null; trial_end_at: string | null; canceled_at?: string | null }): string | null {
+  if (!row.ended_at || !row.trial_end_at || row.canceled_at) return row.ended_at
+  if (!STILL_PAYING.includes(String(row.status ?? '').toLowerCase().trim())) return row.ended_at
+  const gap = new Date(row.ended_at).getTime() - new Date(row.trial_end_at).getTime()
+  return gap >= 0 && gap <= TRIAL_END_WINDOW_MS ? null : row.ended_at
+}
+
 const timestamp = (value: string | null) => (value ? new Date(value).getTime() : Number.NEGATIVE_INFINITY)
 
 /** La más reciente primero: por inicio del período y, si falta o empata, por creación. */
