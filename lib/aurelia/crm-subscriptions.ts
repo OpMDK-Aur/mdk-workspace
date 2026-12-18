@@ -1,7 +1,7 @@
 import { createCrmClient } from '@/lib/supabase/crm'
 import type { AureliaClient, AureliaDataset } from './metrics'
 import { estimateActivation, type SubscriptionHistoryRow } from './activation'
-import { compareLatestFirst, normalizeStatus, pickCurrentSubscription } from './subscription-pick'
+import { compareLatestFirst, effectiveEndedAt, normalizeStatus, pickCurrentSubscription } from './subscription-pick'
 import { CRM_PAGE_SIZE, fetchById } from './crm-paging'
 import { cachedLoad, timed } from './server-cache'
 
@@ -9,7 +9,7 @@ const PAGE_SIZE = CRM_PAGE_SIZE
 const MAX_ROWS = 20000
 
 type ClientRow = { id: string; name: string | null; email: string | null; phone: string | null }
-type SubscriptionRow = { client_id: string; plan_id: string | null; status: string | null; current_period_start: string | null; ended_at: string | null; trial_end_at: string | null; created_at: string | null }
+type SubscriptionRow = { client_id: string; plan_id: string | null; status: string | null; current_period_start: string | null; ended_at: string | null; trial_end_at: string | null; canceled_at: string | null; created_at: string | null }
 type PlanRow = Record<string, unknown> & { id: string; slug?: string | null; name?: string | null }
 
 type PlanPricing = { name: string | null; slug: string | null; monthlyPrice: number | null; currency: string | null }
@@ -67,7 +67,7 @@ async function loadAureliaDataset(): Promise<AureliaDataset> {
         return afterId ? query.gt('id', afterId) : query
       }, MAX_ROWS), (result) => result.rows.length),
       // Sin `id` en las columnas conocidas: sigue con OFFSET, ordenada por una clave estable.
-      timed('client_subscriptions', () => fetchPaged<SubscriptionRow>((from, to) => crm.from('client_subscriptions').select('client_id,plan_id,status,current_period_start,ended_at,trial_end_at,created_at').order('created_at').order('client_id').range(from, to)), (result) => result.rows.length),
+      timed('client_subscriptions', () => fetchPaged<SubscriptionRow>((from, to) => crm.from('client_subscriptions').select('client_id,plan_id,status,current_period_start,ended_at,trial_end_at,canceled_at,created_at').order('created_at').order('client_id').range(from, to)), (result) => result.rows.length),
       // Las columnas de precio de `plans` no están documentadas (ver planPricing); es una tabla chica.
       timed('plans', async () => await crm.from('plans').select('*').limit(500), (result) => result.data?.length ?? 0),
     ])
@@ -75,7 +75,8 @@ async function loadAureliaDataset(): Promise<AureliaDataset> {
 
     const pricingByPlan = new Map(((plansResult.data ?? []) as PlanRow[]).map((plan) => [plan.id, planPricing(plan)]))
     const subscriptionsByClient = new Map<string, SubscriptionRow[]>()
-    for (const row of subscriptionsResult.rows) {
+    for (const raw of subscriptionsResult.rows) {
+      const row = { ...raw, ended_at: effectiveEndedAt(raw) }
       const list = subscriptionsByClient.get(row.client_id) ?? []
       list.push(row)
       subscriptionsByClient.set(row.client_id, list)

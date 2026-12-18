@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { pickCurrentSubscription, type PickableSubscription } from './subscription-pick'
+import { effectiveEndedAt, normalizeStatus, pickCurrentSubscription, type PickableSubscription } from './subscription-pick'
+
+describe('effectiveEndedAt', () => {
+  // Fila real de Sistemas de carga: activa, sin cancelación, ended_at una hora después del fin de prueba.
+  const sistemasDeCarga = { status: 'active', trial_end_at: '2026-12-14 04:00:00+00', ended_at: '2026-12-14 05:00:43.170339+00', canceled_at: null }
+
+  it('ignora el ended_at que el CRM escribe al terminar la prueba', () => {
+    expect(effectiveEndedAt(sistemasDeCarga)).toBeNull()
+    expect(normalizeStatus(sistemasDeCarga.status, effectiveEndedAt(sistemasDeCarga), Date.parse('2026-12-18T12:00:00Z'))).toBe('active')
+  })
+
+  it('mantiene la baja si hay cancelación, si el estado no es de pago o si la fecha no coincide con el fin de prueba', () => {
+    expect(effectiveEndedAt({ ...sistemasDeCarga, canceled_at: '2026-12-10T00:00:00Z' })).toBe(sistemasDeCarga.ended_at)
+    expect(effectiveEndedAt({ ...sistemasDeCarga, status: 'canceled' })).toBe(sistemasDeCarga.ended_at)
+    expect(effectiveEndedAt({ ...sistemasDeCarga, ended_at: '2026-12-16T05:00:00Z' })).toBe('2026-12-16T05:00:00Z')
+    expect(effectiveEndedAt({ ...sistemasDeCarga, trial_end_at: null })).toBe(sistemasDeCarga.ended_at)
+  })
+})
 
 const now = Date.parse('2026-12-18T12:00:00Z')
 const sub = (status: string, start: string | null, created: string, ended: string | null = null): PickableSubscription & { id: string } =>
