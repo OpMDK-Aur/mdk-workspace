@@ -12,6 +12,7 @@ import { SignalIcon } from './client-signals'
 import { MessageAnalysisControl, type MessageAnalysis } from './message-analysis'
 import { OnboardingStepper, onboardingSummary } from './onboarding-progress'
 import { Assignee } from './assignee'
+import { formatDays } from '@/lib/aurelia/onboarding-duration'
 
 const SIGNAL_FOR_ALERT: Partial<Record<ControllerAlert['code'], SignalKey>> = {
   whatsapp_desconectado: 'channel',
@@ -76,6 +77,11 @@ export function ClientProfileSummary({ row, stages, configLoaded, analysis, onCr
             <CardTitle className="text-base font-medium">Onboarding</CardTitle>
             {process}
             <Assignee row={row} />
+            {row.onboardingDuration && (
+              <span className="text-xs text-muted-foreground" title="De la primera reunión al cierre del onboarding">
+                {`Duró ${formatDays(row.onboardingDuration.days)}`}
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {statusLabel && (

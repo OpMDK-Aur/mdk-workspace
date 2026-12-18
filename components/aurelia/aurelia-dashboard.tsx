@@ -173,6 +173,7 @@ export function AureliaDashboard({ dataset, config: configPromise }: { dataset: 
         churnRange={churnRange}
         periodLabel={periodLabel}
         currency={dataset.currency}
+        onOpenClient={openClient}
       />
 
       <AureliaKpiSheet

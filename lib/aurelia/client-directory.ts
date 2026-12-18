@@ -1,3 +1,4 @@
+import { onboardingDuration, type OnboardingDuration } from './onboarding-duration'
 import type { AureliaClient } from './metrics'
 import { isInternalAccount } from './metrics'
 import { STALLED_AFTER_DAYS, daysSince, isClosedLost, matchOnboarding, normalizeName, type AureliaOnboardingData, type OnboardingMatch, type OnboardingStage } from './onboarding-shared'
@@ -69,6 +70,10 @@ export type DirectoryRow = {
   cancelAt: string | null
   /** Rubro cargado por el equipo; null = sin cargar. */
   rubro: string | null
+  /** Fecha de la primera reunión de onboarding cargada en el seguimiento. */
+  onboardingStart: string | null
+  /** De la primera reunión al cierre del onboarding; null si falta alguna de las dos. */
+  onboardingDuration: OnboardingDuration | null
   /** Tareas del cliente que no llegaron a Resolución / Producción; null si no se cargaron. */
   pendingTasks: number | null
   /** Próxima reunión programada (hoy o después); null si no hay. */
@@ -169,6 +174,8 @@ export function buildDirectoryRows({
       nps: latestSurvey(followup),
       process: followup?.procesoOnboarding ?? null,
       rubro: followup?.rubro ?? null,
+      onboardingStart: followup?.primeraReunion ?? null,
+      onboardingDuration: onboardingDuration(followup?.primeraReunion, followup?.cierreOnboarding),
       onboardingStatus: onboardingStatusOf(followup),
       subscription: { state: followup?.estadoSuscripcion ?? derivedSubscriptionState(client.status), manual: Boolean(followup?.estadoSuscripcion) },
       cancelAt: followup?.estadoSuscripcion === 'solicita_cancelacion' ? followup.fechaCancelacion : null,
@@ -184,7 +191,7 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
   { id: 'alerts', label: 'Con alertas', test: (row) => row.health !== 'ok' },
   { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
 ]
-const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
+export const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
 
 export const REQUEST_STATES = ['solicita_cancelacion', 'solicita_bajar_plan', 'solicita_subir_plan'] as const satisfies readonly SubscriptionState[]
 export type RequestState = (typeof REQUEST_STATES)[number]
