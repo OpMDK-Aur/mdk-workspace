@@ -250,6 +250,14 @@ export type PeriodMetrics = {
   mrrNeto: number
   /** MRR ganado sobre MRR perdido. null cuando no se perdió MRR. */
   mrrRatio: number | null
+  /** Activos al inicio que no se dieron de baja en el período. */
+  retenidos: number
+  /** retenidos / activos al inicio. null sin activos al inicio. */
+  retencionRate: number | null
+  /** MRR de las cuentas que pagaban al inicio y siguen pagando al final. */
+  mrrRetenido: number
+  /** mrrRetenido / MRR al inicio. Sin cuentas nuevas: no puede pasar del 100%. */
+  retencionMrrRate: number | null
 }
 
 const planPrice = (client: AureliaClient) => client.planMonthlyPrice ?? 0
@@ -259,12 +267,17 @@ const planPrice = (client: AureliaClient) => client.planMonthlyPrice ?? 0
  * el mismo criterio que el ganado y el perdido (sin cuentas internas), así los
  * tres cierran entre sí.
  */
+const isPayingAt = (client: AureliaClient, at: number) =>
+  !isInternalAccount(client) && time(paidFrom(client)) < at && (client.status !== 'churned' || time(client.churnedAt) >= at)
+
 function mrrAt(clients: AureliaClient[], date: Date): number {
-  const at = date.getTime()
-  return clients
-    .filter((client) => !isInternalAccount(client) && time(paidFrom(client)) < at && (client.status !== 'churned' || time(client.churnedAt) >= at))
-    .reduce((sum, client) => sum + planPrice(client), 0)
+  return clients.filter((client) => isPayingAt(client, date.getTime())).reduce((sum, client) => sum + planPrice(client), 0)
 }
+
+/** Activo al inicio del período que no se dio de baja antes de que termine. */
+const isRetained = (client: AureliaClient, range: DateRange) => isActiveAt(client, range.start) && !isBaja(client, range)
+/** Pagaba al inicio del período y sigue pagando al final: su MRR se retuvo. */
+const isMrrRetained = (client: AureliaClient, range: DateRange) => isPayingAt(client, range.start.getTime()) && isPayingAt(client, range.end.getTime())
 
 export function computePeriodMetrics(clients: AureliaClient[], range: DateRange): PeriodMetrics {
   const sumMrr = (list: AureliaClient[]) => list.reduce((sum, client) => sum + planPrice(client), 0)
@@ -281,7 +294,14 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   const mrrPerdido = sumMrr(bajasPagasList)
   const pagandoPeriodo = clients.filter((client) => isPayingDuring(client, range))
   const nuevosVigentes = clients.filter((client) => isNewStillPaying(client, range))
+  const retenidos = clients.filter((client) => isRetained(client, range)).length
+  const mrrInicio = mrrAt(clients, range.start)
+  const mrrRetenido = sumMrr(clients.filter((client) => isMrrRetained(client, range)))
   return {
+    retenidos,
+    retencionRate: activosInicio > 0 ? retenidos / activosInicio : null,
+    mrrRetenido,
+    retencionMrrRate: mrrInicio > 0 ? mrrRetenido / mrrInicio : null,
     pagandoPeriodo: pagandoPeriodo.length,
     mrrPeriodo: sumMrr(pagandoPeriodo),
     nuevosVigentes: nuevosVigentes.length,
@@ -299,14 +319,14 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
     mrrActivaciones,
     mrrGanado,
     mrrPerdido,
-    mrrInicio: mrrAt(clients, range.start),
+    mrrInicio,
     mrrFinal: mrrAt(clients, range.end),
     mrrNeto: mrrGanado - mrrPerdido,
     mrrRatio: mrrPerdido > 0 ? mrrGanado / mrrPerdido : null,
   }
 }
 
-export type KpiKey = 'nuevos' | 'mrr' | 'mrr_periodo' | 'mrr_nuevo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa'
+export type KpiKey = 'nuevos' | 'mrr' | 'mrr_periodo' | 'mrr_nuevo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa' | 'retencion' | 'retencion_mrr'
 
 export const KPI_DETAIL: Record<KpiKey, { title: string; description: string }> = {
   nuevos: { title: 'Clientes nuevos', description: 'Cuentas que empezaron a pagar en el período: altas (creadas en el período) y activaciones (creadas antes).' },
@@ -324,6 +344,8 @@ export const KPI_DETAIL: Record<KpiKey, { title: string; description: string }> 
   trial: { title: 'Clientes en prueba', description: 'Trial vigente, todavía sin aportar MRR.' },
   churn: { title: 'Bajas que forman el churn', description: 'Bajas del período sobre los activos al inicio.' },
   arpa: { title: 'Movimiento de MRR', description: 'Altas y activaciones (MRR ganado) y bajas de clientes que pagaban (MRR perdido) en el período.' },
+  retencion: { title: 'Clientes retenidos', description: 'Clientes activos al inicio del período que no se dieron de baja antes de que termine.' },
+  retencion_mrr: { title: 'MRR retenido', description: 'Cuentas que pagaban al inicio del período y siguen pagando al final, con el valor mensual de su plan.' },
 }
 
 export type NewPayingClient = { client: AureliaClient; kind: 'alta' | 'activacion'; paidFrom: string | null }
@@ -362,6 +384,8 @@ export function selectKpiClients(key: KpiKey, clients: AureliaClient[], range: D
     case 'trial': return clients.filter((client) => client.status === 'trial')
     case 'activaciones': return activaciones()
     case 'past_due': return clients.filter((client) => client.status === 'past_due')
+    case 'retencion': return clients.filter((client) => isRetained(client, range))
+    case 'retencion_mrr': return clients.filter((client) => isMrrRetained(client, range)).sort((a, b) => planPrice(b) - planPrice(a))
   }
 }
 

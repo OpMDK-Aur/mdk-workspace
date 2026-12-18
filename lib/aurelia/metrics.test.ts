@@ -30,6 +30,18 @@ describe('Aurelia metrics', () => {
     expect(metrics.mrrPerdido).toBe(0)
   })
 
+  it('calcula la retención de clientes y de MRR sin sumar a los nuevos', () => {
+    expect(computePeriodMetrics(clients, november)).toMatchObject({ retenidos: 2, mrrRetenido: 150, retencionMrrRate: 1 })
+    expect(computePeriodMetrics(clients, november).retencionRate).toBeCloseTo(2 / 3)
+    // h pagaba al inicio y se fue en noviembre: pierde cliente y MRR. b es nueva y no suma.
+    const rows = [...clients, client({ id: 'h', status: 'churned', startedAt: '2026-04-01T00:00:00Z', activatedAt: '2026-05-01T00:00:00Z', churnedAt: '2026-11-15T00:00:00Z' })]
+    const metrics = computePeriodMetrics(rows, november)
+    expect(metrics.retencionRate).toBeCloseTo(2 / 4)
+    expect(metrics.mrrInicio).toBe(250)
+    expect(metrics.retencionMrrRate).toBeCloseTo(150 / 250)
+    expect(selectKpiClients('retencion_mrr', rows, november).map((item) => item.id)).toEqual(['a', 'e'])
+  })
+
   it('sums only the new MRR that is still paying at the end of the period', () => {
     const rows = [
       ...clients,
