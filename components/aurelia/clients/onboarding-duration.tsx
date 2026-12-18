@@ -117,7 +117,7 @@ export function OnboardingDurationSection({ summary, loading }: { summary: Durat
       <div className="flex flex-col gap-0.5">
         <h2 id="onboarding-duration-title" className="text-sm font-semibold text-foreground">Duración del onboarding</h2>
         <p className="text-xs text-muted-foreground text-pretty">
-          Días desde la primera reunión hasta el cierre del onboarding, de los clientes que tienen las dos fechas cargadas y pasan los filtros (incluye bajas).
+          Días desde la primera reunión hasta el cierre del onboarding, de los clientes que tienen las dos fechas cargadas (incluye los que después se dieron de baja).
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

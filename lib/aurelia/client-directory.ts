@@ -191,7 +191,7 @@ export const QUICK_VIEWS: { id: QuickView; label: string; test: (row: DirectoryR
   { id: 'alerts', label: 'Con alertas', test: (row) => row.health !== 'ok' },
   { id: 'onboarding', label: 'En onboarding', test: (row) => row.onboarding.state === 'in_progress' && !isClosedLost(row.onboarding.match?.status ?? null) },
 ]
-const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
+export const hasAlerts = QUICK_VIEWS.find((view) => view.id === 'alerts')!.test
 
 export const REQUEST_STATES = ['solicita_cancelacion', 'solicita_bajar_plan', 'solicita_subir_plan'] as const satisfies readonly SubscriptionState[]
 export type RequestState = (typeof REQUEST_STATES)[number]
