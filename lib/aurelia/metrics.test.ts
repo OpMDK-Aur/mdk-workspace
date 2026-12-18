@@ -30,6 +30,14 @@ describe('Aurelia metrics', () => {
     expect(metrics.mrrPerdido).toBe(0)
   })
 
+  it('cuenta los activos al inicio y los activos en algún momento del período', () => {
+    // Al inicio: a, c y e. En el período se suma b (nueva); c cuenta aunque se fue en noviembre; d está en prueba.
+    const metrics = computePeriodMetrics(clients, november)
+    expect(metrics.activosInicio).toBe(3)
+    expect(metrics.activosPeriodo).toBe(4)
+    expect(selectKpiClients('activos_periodo', clients, november).map((item) => item.id).sort()).toEqual(['a', 'b', 'c', 'e'])
+  })
+
   it('calcula la retención de clientes y de MRR sin sumar a los nuevos', () => {
     expect(computePeriodMetrics(clients, november)).toMatchObject({ retenidos: 2, mrrRetenido: 150, retencionMrrRate: 1 })
     expect(computePeriodMetrics(clients, november).retencionRate).toBeCloseTo(2 / 3)

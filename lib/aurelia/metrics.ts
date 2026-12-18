@@ -214,7 +214,22 @@ export function isActiveAt(client: AureliaClient, date: Date): boolean {
   return Number.isNaN(churned) ? false : churned > date.getTime()
 }
 
+/**
+ * Activo en algún momento del período: ya existía antes de que termine y no se
+ * había dado de baja cuando empezó. Mismo criterio que `isActiveAt` (sin las
+ * pruebas de hoy, que nunca pagaron).
+ */
+export function isActiveDuring(client: AureliaClient, range: DateRange): boolean {
+  if (client.status === 'trial') return false
+  if (!(time(client.startedAt) < range.end.getTime())) return false
+  if (client.status !== 'churned') return true
+  const churned = time(client.churnedAt)
+  return Number.isNaN(churned) ? false : churned >= range.start.getTime()
+}
+
 export type PeriodMetrics = {
+  /** Clientes activos en algún momento del período (ver isActiveDuring). */
+  activosPeriodo: number
   /** Cuentas creadas en el período que empezaron a pagar en el período. */
   altas: number
   /** Cuentas creadas antes del período que empezaron a pagar en el período. */
@@ -298,6 +313,7 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   const mrrInicio = mrrAt(clients, range.start)
   const mrrRetenido = sumMrr(clients.filter((client) => isMrrRetained(client, range)))
   return {
+    activosPeriodo: clients.filter((client) => isActiveDuring(client, range)).length,
     retenidos,
     retencionRate: activosInicio > 0 ? retenidos / activosInicio : null,
     mrrRetenido,
@@ -326,7 +342,7 @@ export function computePeriodMetrics(clients: AureliaClient[], range: DateRange)
   }
 }
 
-export type KpiKey = 'nuevos' | 'mrr' | 'mrr_periodo' | 'mrr_nuevo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa' | 'retencion' | 'retencion_mrr'
+export type KpiKey = 'nuevos' | 'mrr' | 'mrr_periodo' | 'mrr_nuevo' | 'altas' | 'activaciones' | 'bajas' | 'bajas_pagas' | 'netas' | 'activos' | 'past_due' | 'trial' | 'churn' | 'churn_pago' | 'arpa' | 'retencion' | 'retencion_mrr' | 'activos_periodo' | 'activos_inicio'
 
 export const KPI_DETAIL: Record<KpiKey, { title: string; description: string }> = {
   nuevos: { title: 'Clientes nuevos', description: 'Cuentas que empezaron a pagar en el período: altas (creadas en el período) y activaciones (creadas antes).' },
@@ -344,6 +360,8 @@ export const KPI_DETAIL: Record<KpiKey, { title: string; description: string }> 
   trial: { title: 'Clientes en prueba', description: 'Trial vigente, todavía sin aportar MRR.' },
   churn: { title: 'Bajas que forman el churn', description: 'Bajas del período sobre los activos al inicio.' },
   arpa: { title: 'Movimiento de MRR', description: 'Altas y activaciones (MRR ganado) y bajas de clientes que pagaban (MRR perdido) en el período.' },
+  activos_periodo: { title: 'Clientes activos en el período', description: 'Clientes que estuvieron activos en algún momento del período, incluidos los que entraron o se dieron de baja durante el período.' },
+  activos_inicio: { title: 'Clientes activos al inicio', description: 'Clientes que estaban activos el primer día del período: la base del churn y de la retención.' },
   retencion: { title: 'Clientes retenidos', description: 'Clientes activos al inicio del período que no se dieron de baja antes de que termine.' },
   retencion_mrr: { title: 'MRR retenido', description: 'Cuentas que pagaban al inicio del período y siguen pagando al final, con el valor mensual de su plan.' },
 }
@@ -384,6 +402,8 @@ export function selectKpiClients(key: KpiKey, clients: AureliaClient[], range: D
     case 'trial': return clients.filter((client) => client.status === 'trial')
     case 'activaciones': return activaciones()
     case 'past_due': return clients.filter((client) => client.status === 'past_due')
+    case 'activos_periodo': return clients.filter((client) => isActiveDuring(client, range)).sort((a, b) => planPrice(b) - planPrice(a))
+    case 'activos_inicio': return clients.filter((client) => isActiveAt(client, range.start)).sort((a, b) => planPrice(b) - planPrice(a))
     case 'retencion': return clients.filter((client) => isRetained(client, range))
     case 'retencion_mrr': return clients.filter((client) => isMrrRetained(client, range)).sort((a, b) => planPrice(b) - planPrice(a))
   }
