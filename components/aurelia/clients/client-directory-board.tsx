@@ -1,7 +1,9 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/aurelia/metrics'
 import type { OnboardingStage } from '@/lib/aurelia/onboarding-shared'
 import { groupByStage, isHiddenBoardStage, rowStageId, type DirectoryRow } from '@/lib/aurelia/client-directory'
@@ -84,7 +86,7 @@ export function ClientDirectoryBoard({ rows, stages, currency, configLoaded, onH
           {`${hidden.count} ${hidden.count === 1 ? 'cliente está' : 'clientes están'} en ${hidden.names.join(' o ')} y no ${hidden.count === 1 ? 'se muestra' : 'se muestran'} en esta vista. Están en la vista de lista.`}
         </p>
       )}
-      <div className="-mx-1 overflow-x-auto px-1 pb-2">
+      <BoardScroller>
         <ol className="flex min-w-max items-start gap-3" aria-label="Clientes por etapa de onboarding">
           {columns.map((column) => {
             const name = column.stage?.name ?? 'Sin etapa'
@@ -103,7 +105,7 @@ export function ClientDirectoryBoard({ rows, stages, currency, configLoaded, onH
                 {column.rows.length === 0 ? (
                   <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">Sin clientes</p>
                 ) : (
-                  <ul className="flex max-h-[32rem] flex-col gap-2 overflow-y-auto">
+                  <ul className="flex max-h-[min(32rem,calc(100dvh-14rem))] min-h-48 flex-col gap-2 overflow-y-auto">
                     {column.rows.map((row) => <BoardCard key={row.client.id} row={row} currency={currency} configLoaded={configLoaded} onHealthChange={onHealthChange} />)}
                   </ul>
                 )}
@@ -111,6 +113,72 @@ export function ClientDirectoryBoard({ rows, stages, currency, configLoaded, onH
             )
           })}
         </ol>
+      </BoardScroller>
+    </div>
+  )
+}
+
+/** Ancho de una columna más el espacio entre columnas (w-64 + gap-3). */
+const COLUMN_STEP = 268
+
+/**
+ * Contenedor con desplazamiento horizontal y botones arriba para moverse entre
+ * etapas sin bajar hasta la barra. La rueda del mouse con Shift y las flechas
+ * del teclado (con el tablero enfocado) también lo mueven.
+ */
+function BoardScroller({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+
+  const measure = useCallback(() => {
+    const node = ref.current
+    if (!node) return
+    setEdges({ left: node.scrollLeft > 4, right: node.scrollLeft + node.clientWidth < node.scrollWidth - 4 })
+  }, [])
+
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    if (node.firstElementChild) observer.observe(node.firstElementChild)
+    return () => observer.disconnect()
+  }, [measure])
+
+  const scrollBy = (direction: 1 | -1) => {
+    const node = ref.current
+    if (!node) return
+    const columns = Math.max(1, Math.floor(node.clientWidth / COLUMN_STEP) - 1)
+    node.scrollBy({ left: direction * columns * COLUMN_STEP, behavior: 'smooth' })
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {(edges.left || edges.right) && (
+        <div className="flex items-center justify-end gap-1">
+          <span className="mr-1 hidden text-xs text-muted-foreground sm:inline">Más etapas</span>
+          <Button type="button" variant="outline" size="icon" className="size-8" onClick={() => scrollBy(-1)} disabled={!edges.left} aria-label="Ver etapas anteriores">
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </Button>
+          <Button type="button" variant="outline" size="icon" className="size-8" onClick={() => scrollBy(1)} disabled={!edges.right} aria-label="Ver etapas siguientes">
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      )}
+      <div className="relative">
+        <div
+          ref={ref}
+          onScroll={measure}
+          tabIndex={0}
+          role="region"
+          aria-label="Tablero de etapas, desplazable hacia los costados"
+          className="-mx-1 overflow-x-auto px-1 pb-2 focus-visible:rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {children}
+        </div>
+        {edges.right && <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" aria-hidden="true" />}
+        {edges.left && <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-background to-transparent" aria-hidden="true" />}
       </div>
     </div>
   )
