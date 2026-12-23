@@ -148,6 +148,51 @@ export async function addAureliaTimeEntry(input: { clientId: string; clientName:
   })
 }
 
+const HOUR_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/**
+ * Edita una entrada ya terminada: cliente, tipo de tarea, descripción, fecha y
+ * horario (hora de Argentina). Cada colaborador solo puede editar las suyas.
+ */
+export async function updateAureliaTimeEntry(
+  entryId: string,
+  input: { clientId: string; clientName: string; descripcion?: string; tipoTarea?: string | null; fecha: string; inicio: string; fin: string },
+): Promise<Result> {
+  return run(async () => {
+    const viewer = await requireViewer()
+    const id = String(entryId ?? '').trim()
+    if (!id || id.length > 100) throw new Error('Entrada inválida.')
+    const clientId = validateClient(input.clientId)
+    const tipoTarea = validateTaskType(input.tipoTarea)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.fecha) || Number.isNaN(new Date(`${input.fecha}T12:00:00-03:00`).getTime())) throw new Error('Fecha inválida.')
+    if (!HOUR_PATTERN.test(input.inicio) || !HOUR_PATTERN.test(input.fin)) throw new Error('Horario inválido.')
+    const startedAt = new Date(`${input.fecha}T${input.inicio}:00-03:00`)
+    const finishedAt = new Date(`${input.fecha}T${input.fin}:00-03:00`)
+    if (finishedAt <= startedAt) throw new Error('La hora de fin tiene que ser posterior a la de inicio.')
+    if (finishedAt.getTime() > Date.now()) throw new Error('No se pueden cargar horas a futuro.')
+
+    const admin = createAdminClient()
+    const { data: existing, error: readError } = await admin.from(AURELIA_TIME_TABLE).select('id,finalizado_en').eq('id', id).eq('colaborador_id', viewer.userId).maybeSingle()
+    if (readError) throw new Error(readError.message)
+    if (!existing) throw new Error('No encontramos la entrada o no es tuya.')
+    if (!existing.finalizado_en) throw new Error('Pará el timer antes de editar la entrada.')
+
+    await withTaskType(
+      {
+        aurelia_client_id: clientId,
+        aurelia_client_name: cleanText(input.clientName, 200),
+        descripcion: cleanText(input.descripcion, MAX_DESCRIPTION),
+        tipo_tarea: tipoTarea,
+        fecha: input.fecha,
+        iniciado_en: startedAt.toISOString(),
+        finalizado_en: finishedAt.toISOString(),
+        duracion_seg: Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000),
+      },
+      (values) => admin.from(AURELIA_TIME_TABLE).update(values).eq('id', id).eq('colaborador_id', viewer.userId).not('finalizado_en', 'is', null),
+    )
+  })
+}
+
 /** Cada colaborador solo puede borrar sus propias entradas. */
 export async function deleteAureliaTimeEntry(entryId: string): Promise<Result> {
   return run(async () => {

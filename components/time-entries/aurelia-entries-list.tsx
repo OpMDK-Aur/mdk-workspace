@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Trash2 } from 'lucide-react'
+import { Pencil, Play, Trash2 } from 'lucide-react'
+import { AureliaEntryEditor } from './aurelia-entry-editor'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +49,7 @@ export function AureliaEntriesList({ isAdmin, currentUserId }: { isAdmin: boolea
   const time = useAureliaTime()
   const [period, setPeriod] = useState<Period>('month')
   const [person, setPerson] = useState<string>('all')
+  const [editing, setEditing] = useState<AureliaTimeEntry | null>(null)
   const data = time.data?.available ? time.data : null
   const running = data?.running ?? null
   const now = useNow(Boolean(running))
@@ -140,6 +142,21 @@ export function AureliaEntriesList({ isAdmin, currentUserId }: { isAdmin: boolea
                         {formatDuration(entrySeconds(entry, now))}
                       </span>
                       {entry.colaboradorId === me && !live ? (
+                        <div className="flex items-center">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 text-muted-foreground hover:text-primary"
+                          aria-label={`Reanudar ${entry.clientName ?? 'cliente'}`}
+                          title="Reanudar: arranca el timer con el mismo cliente, tarea y descripción"
+                          disabled={time.pending}
+                          onClick={() => void time.start(entry.clientId, entry.clientName ?? 'Cliente', entry.descripcion ?? undefined, entry.tipoTarea)}
+                        >
+                          <Play className="size-4" aria-hidden="true" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={`Editar entrada de ${entry.clientName ?? 'cliente'}`} title="Editar" disabled={time.pending} onClick={() => setEditing(entry)}>
+                          <Pencil className="size-4" aria-hidden="true" />
+                        </Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={`Eliminar entrada de ${entry.clientName ?? 'cliente'}`} disabled={time.pending}>
@@ -159,8 +176,9 @@ export function AureliaEntriesList({ isAdmin, currentUserId }: { isAdmin: boolea
                             </AlertDialogFooter>
                           </AlertDialogContent>
                         </AlertDialog>
+                        </div>
                       ) : (
-                        <span className="size-8" aria-hidden="true" />
+                        <span className="w-24" aria-hidden="true" />
                       )}
                     </li>
                   )
@@ -170,6 +188,7 @@ export function AureliaEntriesList({ isAdmin, currentUserId }: { isAdmin: boolea
           ))}
         </div>
       )}
+      {editing && <AureliaEntryEditor key={editing.id} entry={editing} pending={time.pending} onClose={() => setEditing(null)} onSave={(input) => time.update(editing.id, input)} />}
     </div>
   )
 }

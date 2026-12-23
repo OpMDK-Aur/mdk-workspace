@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { requestTaskType } from './task-type-prompt'
 import useSWR from 'swr'
 import { toast } from 'sonner'
-import { addAureliaTimeEntry, deleteAureliaTimeEntry, startAureliaTimer, stopAureliaTimer, updateAureliaRunning } from '@/app/actions/aurelia-time'
+import { addAureliaTimeEntry, deleteAureliaTimeEntry, startAureliaTimer, stopAureliaTimer, updateAureliaRunning, updateAureliaTimeEntry } from '@/app/actions/aurelia-time'
 import type { AureliaClientOption } from '@/lib/aurelia/crm-clients'
 import { useTimerStore } from '@/lib/time-tracking/timer-store'
 import { AURELIA_SUPABASE_PAUSED, withPause } from './use-supabase-pause'
@@ -75,6 +75,7 @@ export function useAureliaTime() {
       return perform(() => addAureliaTimeEntry({ ...input, tipoTarea }), 'Horas cargadas')
     },
     remove: (entryId: string) => perform(() => deleteAureliaTimeEntry(entryId), 'Entrada eliminada'),
+    update: (entryId: string, input: Parameters<typeof updateAureliaTimeEntry>[1]) => perform(() => updateAureliaTimeEntry(entryId, input), 'Entrada actualizada'),
   }
 }
 
