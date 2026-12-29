@@ -5,6 +5,7 @@ import { ALL, EMPTY_ENTRY_FILTERS, NO_VALUE, filterEntries, hasActiveFilters, lo
 import { EntriesFilterBar, type DateMode } from './entries-filter-bar'
 import { parseISO } from 'date-fns'
 import { useTimerStore, TIMER_ACTIVE_ERROR, type TimeEntry } from '@/lib/time-tracking/timer-store'
+import { formatMissingTimerFields, TimerValidationError } from '@/lib/time-tracking/validate-timer'
 import { ActiveTimerBlockedDialog } from '@/components/time-tracking/active-timer-blocked-dialog'
 import { createClient } from '@/lib/supabase/client'
 import type { Cliente, TipoDeTarea, Profile } from '@/lib/types'
@@ -378,6 +379,8 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
     } catch (error) {
       if (error instanceof Error && error.message === TIMER_ACTIVE_ERROR) {
         setIsBlockedDialogOpen(true)
+      } else if (error instanceof TimerValidationError) {
+        toast.error(formatMissingTimerFields(error.missing), { description: 'Completalo en la barra del timer y dale Play.' })
       } else {
         toast.error('Error al iniciar el timer')
       }
@@ -591,6 +594,7 @@ export function EntriesList({ isMaster = false, currentUserId }: EntriesListProp
                     tiposTarea={tiposTarea}
                     colaboradores={isMaster ? colaboradores : []}
                     showColaborador={isMaster}
+                    canContinue={!isMaster || (Boolean(currentUserId) && entry.colaborador_id === currentUserId)}
                     onContinue={() => handleContinue(entry)}
                     onUpdate={handleUpdate}
                     onDelete={() => handleDelete(entry.id)}
@@ -667,6 +671,8 @@ interface EntryRowProps {
   tiposTarea?: TipoDeTarea[]
   colaboradores?: Profile[]
   showColaborador?: boolean
+  /** Reanudar arranca el timer del usuario actual, así que solo se ofrece en sus propias entradas. */
+  canContinue?: boolean
   onContinue: () => void
   onUpdate: (id: string, updates: Partial<TimeEntry>) => Promise<void>
   onDelete: () => void
@@ -681,6 +687,7 @@ function EntryRow({
   tiposTarea = [], 
   colaboradores = [],
   showColaborador = false,
+  canContinue = true,
   onContinue, 
   onUpdate, 
   onDelete 
@@ -938,8 +945,8 @@ function EntryRow({
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setIsExpanded((value) => !value)} title={isExpanded ? 'Contraer detalles' : 'Ver detalles'} aria-expanded={isExpanded}>
           {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </Button>
-        {!showColaborador && (
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={onContinue} title="Continuar timer">
+        {canContinue && (
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={onContinue} title="Continuar timer" aria-label="Continuar timer">
             <Play className="h-3.5 w-3.5 fill-current" />
           </Button>
         )}
