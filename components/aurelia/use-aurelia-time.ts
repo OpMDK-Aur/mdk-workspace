@@ -79,6 +79,15 @@ export function useAureliaTime() {
   }
 }
 
+/**
+ * Si el usuario tiene un timer de Aurelia corriendo. Comparte la caché de
+ * useAureliaTime, así que no suma otra carga cuando la barra de Aurelia ya está.
+ */
+export function useAureliaRunning(enabled: boolean) {
+  const { data } = useSWR(enabled && !AURELIA_SUPABASE_PAUSED ? '/api/aurelia/time' : null, fetchTime, { revalidateOnFocus: true })
+  return Boolean(data?.available && data.running)
+}
+
 /** Reloj que avanza cada segundo mientras haya un timer corriendo. */
 export function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now())
