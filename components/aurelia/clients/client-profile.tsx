@@ -101,7 +101,7 @@ export function ClientProfile({ client, currency, onboarding, config, crmLinks }
               {[
                 client.planName ?? 'Sin plan',
                 client.planMonthlyPrice ? `${formatMoney(client.planMonthlyPrice, currency)} / mes` : null,
-                `Alta ${formatDate(client.startedAt)}`,
+                `Registro ${formatDate(client.startedAt)}`,
                 client.activatedAt ? `Activación ${formatDate(client.activatedAt)}` : null,
                 subscription.cancelAt ? `Cancelación ${formatDay(subscription.cancelAt)}` : null,
                 client.churnedAt ? `Baja ${formatDate(client.churnedAt)}` : null,

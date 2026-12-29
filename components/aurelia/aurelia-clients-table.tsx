@@ -130,7 +130,7 @@ export function AureliaClientsTable({ clients, currency, bare = false, time, onO
                 <TableHead>Plan</TableHead>
                 <TableHead>Origen</TableHead>
                 <TableHead>Estado</TableHead>
-                <TableHead>Alta</TableHead>
+                <TableHead>Registro</TableHead>
                 <TableHead>Activación</TableHead>
                 <TableHead>Período actual</TableHead>
                 <TableHead>Fin de prueba</TableHead>

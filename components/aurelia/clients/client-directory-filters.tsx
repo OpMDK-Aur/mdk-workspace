@@ -86,9 +86,9 @@ function appliedLabel(key: AdvancedFilterKey, filters: DirectoryFilters, stages:
     case 'maxAmount':
       return `Plan ≤ ${currency} ${filters.maxAmount}`
     case 'createdFrom':
-      return `Alta desde ${shortDate(filters.createdFrom)}`
+      return `Registro desde ${shortDate(filters.createdFrom)}`
     case 'createdTo':
-      return `Alta hasta ${shortDate(filters.createdTo)}`
+      return `Registro hasta ${shortDate(filters.createdTo)}`
     case 'activatedFrom':
       return `Activación desde ${shortDate(filters.activatedFrom)}`
     case 'activatedTo':
@@ -281,7 +281,7 @@ export function ClientDirectoryFilters({ filters, onChange, stages, assignees, c
                 <Input type="number" inputMode="decimal" min={0} value={filters.maxAmount} onChange={(event) => set('maxAmount', event.target.value)} placeholder="Máx." aria-label="Monto máximo" className="h-9" />
               </div>
             </fieldset>
-            <DateRange label="Fecha de alta" from={filters.createdFrom} to={filters.createdTo} onFrom={(value) => set('createdFrom', value)} onTo={(value) => set('createdTo', value)} />
+            <DateRange label="Fecha de registro" from={filters.createdFrom} to={filters.createdTo} onFrom={(value) => set('createdFrom', value)} onTo={(value) => set('createdTo', value)} />
             <DateRange label="Fecha de activación" from={filters.activatedFrom} to={filters.activatedTo} onFrom={(value) => set('activatedFrom', value)} onTo={(value) => set('activatedTo', value)} />
             <DateRange label="Fecha de baja" from={filters.churnedFrom} to={filters.churnedTo} onFrom={(value) => set('churnedFrom', value)} onTo={(value) => set('churnedTo', value)} />
           </Group>
