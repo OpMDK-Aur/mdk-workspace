@@ -5,6 +5,24 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { parseISO } from 'date-fns'
 import { createClient, getAuthUser } from '@/lib/supabase/client'
+import { toast } from 'sonner'
+import { useTimerStore } from '@/lib/time-tracking/timer-store'
+
+const CLOSED_TASK_STATUSES: string[] = ['resuelto', 'no_realizado']
+
+/** Al cerrar una tarea con su timer corriendo, se detiene y se guarda el tiempo (antes seguía corriendo sin guardarse). */
+async function stopTimerOfClosedTask(taskId: string, status: string | undefined) {
+  if (!status || !CLOSED_TASK_STATUSES.includes(status)) return
+  const timer = useTimerStore.getState()
+  if (!timer.isRunning || timer.taskId !== taskId) return
+  try {
+    await timer.stopTimer()
+    toast.success('Se detuvo el timer de la tarea y se guardó el tiempo')
+  } catch (error) {
+    console.error('[tasks] Error stopping the timer of a closed task:', error)
+    toast.error('La tarea se cerró, pero no se pudo guardar el tiempo: detené el timer desde la barra')
+  }
+}
 import type { Task, TaskStatus, TaskPriority, TaskType, TaskCustomField, TaskComment, TaskFile, TaskQuotation } from '@/lib/types'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -1233,6 +1251,7 @@ export const useTaskStore = create<TaskStore>()(
 
 updateTaskStatus: async (taskId, status) => {
   const supabase = createClient()
+  await stopTimerOfClosedTask(taskId, status)
 
   // Fetch user first (avoid concurrent auth lock issues)
   const { data: { user } } = await getAuthUser()
@@ -1346,6 +1365,7 @@ updateTaskStatus: async (taskId, status) => {
 
 updateTask: async (taskId, updates) => {
   const supabase = createClient()
+  await stopTimerOfClosedTask(taskId, updates.status)
 
   // Fetch user first (avoid concurrent auth lock issues)
   const { data: { user } } = await getAuthUser()

@@ -42,6 +42,23 @@ async function getMyColaboradorId(): Promise<string | null> {
   return colaboradorPromise
 }
 
+const AURELIA_TIME_KEY = '/api/aurelia/time'
+
+/**
+ * Un solo timer a la vez entre MDK y Aurelia: al arrancar el de MDK se cierra el
+ * de Aurelia (guardando su tiempo), igual que Aurelia detiene el de MDK. Para
+ * quien no tiene Aurelia la acción devuelve un error que se ignora.
+ */
+async function stopAureliaTimerIfAny() {
+  try {
+    const { stopAureliaTimer } = await import('@/app/actions/aurelia-time')
+    const result = await stopAureliaTimer()
+    if (!result.error) void mutate(AURELIA_TIME_KEY)
+  } catch {
+    // No bloquear el timer de MDK si Aurelia no responde.
+  }
+}
+
 type TaskTimeTotals = Record<string, { total: number; mine: number }>
 
 /** Adds the just-stopped time to the cached task totals so views update without rescanning every entry. */
@@ -135,8 +152,8 @@ export const useTimerStore = create<TimerState>()(
           throw new TimerValidationError(missing)
         }
         const supabase = createClient()
+        const [colaboradorId] = await Promise.all([getMyColaboradorId(), stopAureliaTimerIfAny()])
         const startedAt = new Date().toISOString()
-        const colaboradorId = await getMyColaboradorId()
 
         const { data: newEntry, error } = await supabase
           .from('entradas_de_tiempo')
@@ -169,6 +186,8 @@ export const useTimerStore = create<TimerState>()(
       },
 
       stopTimer: async () => {
+        // The local state may have been lost (another tab, a page reload): recover the open entry before giving up.
+        if (!get().startedAt) await get().syncRunningEntry().catch(() => false)
         const state = get()
 
         // Always clear local state first to prevent phantom timers
@@ -197,10 +216,12 @@ export const useTimerStore = create<TimerState>()(
         const supabase = createClient()
         let entryIdToUpdate = state.currentEntryId
 
-        if (!entryIdToUpdate) {
+        const colaboradorId = entryIdToUpdate ? null : await getMyColaboradorId()
+        if (!entryIdToUpdate && colaboradorId) {
           const { data: runningEntries } = await supabase
             .from('entradas_de_tiempo')
             .select('id')
+            .eq('colaborador_id', colaboradorId)
             .is('finalizado_en', null)
             .order('iniciado_en', { ascending: false })
             .limit(1)
@@ -392,7 +413,6 @@ export const useTimerStore = create<TimerState>()(
         if (alreadyRunning) {
           throw new Error(TIMER_ACTIVE_ERROR)
         }
-        const startedAt = new Date().toISOString()
         const missing = getMissingTimerFields({ description: descripcion, tipoTareaId: resolvedTipoTareaId, clientId })
         if (missing.length > 0) {
           // Preload what the task has so the user only fills the gaps in the timer bar.
@@ -408,6 +428,8 @@ export const useTimerStore = create<TimerState>()(
           throw new TimerValidationError(missing)
         }
 
+        await stopAureliaTimerIfAny()
+        const startedAt = new Date().toISOString()
         const { data: newEntry, error } = await supabase
           .from('entradas_de_tiempo')
           .insert({
@@ -451,7 +473,7 @@ export const useTimerStore = create<TimerState>()(
         const colaboradorId = await getMyColaboradorId()
         if (!colaboradorId) return get().isRunning
 
-        const { data: running } = await supabase
+        const { data: running, error } = await supabase
           .from('entradas_de_tiempo')
           .select('*')
           .eq('colaborador_id', colaboradorId)
@@ -459,6 +481,8 @@ export const useTimerStore = create<TimerState>()(
           .order('iniciado_en', { ascending: false })
           .limit(1)
           .maybeSingle()
+        // A failed query says nothing about the timer: clearing here made it vanish while the entry stayed open.
+        if (error) return get().isRunning
 
         const MAX_AGE_MS = 24 * 60 * 60 * 1000
         const startMs = running?.iniciado_en ? new Date(running.iniciado_en).getTime() : NaN
@@ -618,6 +642,7 @@ export const useTimerStore = create<TimerState>()(
                   clientId: runningEntry.cliente_id,
                   tipoTareaId: runningEntry.tipo_tarea_id,
                   billable: runningEntry.facturable,
+                  taskId: runningEntry.tarea_id ?? (get().currentEntryId === runningEntry.id ? get().taskId : null),
                 })
               }
             } else {
@@ -635,22 +660,10 @@ export const useTimerStore = create<TimerState>()(
                 splitClientIds: null,
               })
             }
-          } else {
-            // Error loading or no data - clear timer state to be safe
-            set({
-              isRunning: false,
-              startedAt: null,
-              currentEntryId: null,
-            })
           }
+          // On a failed load keep the timer as it is: the next successful sync corrects it.
         } catch (err) {
           console.error('Error loading entries:', err)
-          // On error, clear timer state to prevent phantom timers
-          set({
-            isRunning: false,
-            startedAt: null,
-            currentEntryId: null,
-          })
         } finally {
           set({ isLoading: false })
         }
