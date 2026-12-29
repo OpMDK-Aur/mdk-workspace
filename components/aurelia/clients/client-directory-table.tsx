@@ -58,7 +58,7 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
             <SortableHead label="Último NPS" sortKey="nps" sort={sort} onSort={onSort} />
             <TableHead>Tareas y reuniones</TableHead>
             <TableHead>Plan</TableHead>
-            <TableHead>Alta · Activación · Baja</TableHead>
+            <TableHead>Registro · Activación · Baja</TableHead>
             <TableHead><span className="sr-only">Acciones rápidas</span></TableHead>
           </TableRow>
         </TableHeader>
@@ -106,7 +106,7 @@ export function ClientDirectoryTable({ rows, stages, currency, actions, configLo
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs leading-relaxed text-muted-foreground tabular-nums">
-                    <span className="block">Alta <span className="text-foreground">{formatDate(client.startedAt)}</span></span>
+                    <span className="block">Registro <span className="text-foreground">{formatDate(client.startedAt)}</span></span>
                     <span className="block">
                       Activ. <span className="text-foreground">{formatDate(client.activatedAt)}</span>
                       {client.churnedAt && <> · Baja <span className="text-foreground">{formatDate(client.churnedAt)}</span></>}
