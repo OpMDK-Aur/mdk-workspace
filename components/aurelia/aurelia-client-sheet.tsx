@@ -62,7 +62,7 @@ export function AureliaClientSubscription({ client, currency, extraFields }: { c
         <Field label="Plan" value={client.planName ?? client.planSlug ?? '—'} />
         <Field label="Monto del plan" value={client.planMonthlyPrice ? `${formatMoney(client.planMonthlyPrice, currency)} / mes` : '—'} />
         <Field label="MRR" value={client.mrr ? formatMoney(client.mrr, currency) : '—'} />
-        <Field label="Alta" value={formatDate(client.startedAt)} />
+        <Field label="Registro" value={formatDate(client.startedAt)} />
         <Field label="Activación" value={formatDate(client.activatedAt)} />
         <Field label="Período actual" value={formatDate(client.currentPeriodStart)} />
         <Field label="Fin de prueba" value={formatDate(client.trialEndAt)} />

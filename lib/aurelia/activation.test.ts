@@ -37,6 +37,20 @@ describe('estimateActivation', () => {
     expect(estimateActivation([row({ status: 'trial', trialEndAt: '2026-11-30T00:00:00Z' })], now)).toBeNull()
   })
 
+  it('usa el primer cobro cuando se creó antes de pagar y el CRM no guardó el fin de prueba', () => {
+    const later = new Date('2026-12-29T15:00:00Z').getTime()
+    expect(estimateActivation([row({ createdAt: '2026-12-19T16:15:57Z', currentPeriodStart: '2026-12-28' })], later)).toBe('2026-12-28')
+  })
+
+  it('no confunde una renovación con el primer cobro', () => {
+    const later = new Date('2027-02-01T15:00:00Z').getTime()
+    expect(estimateActivation([row({ createdAt: '2026-12-19T16:15:57Z', currentPeriodStart: '2027-01-28' })], later)).toBe('2026-12-28')
+  })
+
+  it('mantiene la creación cuando cobró el mismo día y ya renovó', () => {
+    expect(estimateActivation([row({ currentPeriodStart: '2026-10-23' })], now)).toBe('2026-04-23T10:00:00Z')
+  })
+
   it('falls back to the creation date when there is no trial', () => {
     expect(estimateActivation([row({})], now)).toBe('2026-04-23T10:00:00Z')
   })
