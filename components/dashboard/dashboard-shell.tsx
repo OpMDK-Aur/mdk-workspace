@@ -10,6 +10,8 @@ import { ActiveTimerBar } from '@/components/time-tracking/active-timer-bar'
 import { NotificationAlertProvider } from './notification-alert'
 import { AURELIA_HOME, resolveUnitAccess } from '@/lib/business-units'
 import { AureliaTimerBar } from '@/components/aurelia/aurelia-timer-bar'
+import { useAureliaRunning } from '@/components/aurelia/use-aurelia-time'
+import { useTimerStore } from '@/lib/time-tracking/timer-store'
 import { usePathname } from 'next/navigation'
 
 interface DashboardShellProps {
@@ -22,8 +24,13 @@ export function DashboardShell({ user, profile, children }: DashboardShellProps)
   const { setTheme } = useTheme()
   const pathname = usePathname()
   const unitAccess = resolveUnitAccess(profile?.role_name, profile?.unidades_negocio)
-  // En las pantallas de Aurelia (o para quien es solo de Aurelia) el timer mide sobre clientes del CRM de Aurelia.
-  const showAureliaTimer = unitAccess.aurelia && (pathname.startsWith(AURELIA_HOME) || !unitAccess.mdk)
+  // Con acceso a las dos unidades, la barra sigue al timer que está corriendo para que no
+  // "desaparezca" al cambiar de módulo; si no corre ninguno (o corren los dos), decide la pantalla.
+  const bothUnits = unitAccess.aurelia && unitAccess.mdk
+  const aureliaRunning = useAureliaRunning(bothUnits)
+  const mdkRunning = useTimerStore((state) => state.isRunning)
+  const onAureliaScreen = pathname.startsWith(AURELIA_HOME)
+  const showAureliaTimer = unitAccess.aurelia && (!unitAccess.mdk || (aureliaRunning !== mdkRunning ? aureliaRunning : onAureliaScreen))
   const accentHue = profile?.accent_hue ?? 55
   const accentStyles = {
     '--primary': `oklch(0.7 0.18 ${accentHue})`,
